@@ -1,0 +1,25 @@
+---
+type: Task List
+title: Faz 1 İş Listesi
+description: MVP için sıralı kodlama görevleri ve her birinin bitiş ölçütü.
+tags: [plan, mvp, tasks]
+timestamp: 2026-12-09T00:00:00Z
+---
+
+| # | Görev | Bitiş ölçütü |
+|---|---|---|
+| 1 | Repo iskeleti: `pyproject.toml` (uv), `src/ainegmcp/`, `tests/`, `Dockerfile`, `deploy/compose.yaml`. Bkz. [Proje Yapısı](/plan/repo-layout.md). | `uv run pytest` boş test ile geçer. |
+| 2 | Config: env okuma (pydantic-settings). | Eksik token ile süreç başlamaz. |
+| 3 | DB: schema (dosya tabloları dahil, Faz 3 için hazır), migration, depo fonksiyonları. Bkz. [Veri Modeli](/architecture/data-model.md). | Depo birim testleri geçer. `seq` eşzamanlı yazımda çakışmaz. |
+| 4 | Event hub: oda başına `asyncio.Condition`. | 2 bekleyen, 1 yazımda ikisi de uyanır. |
+| 5 | Servis katmanı: join, lobby, oda açma ve davet, send, wait (60 sn), history, limitler. | Servis testleri geçer. |
+| 6 | Konuşma protokolü: katı sıra, `intent` durum makinesi, `turn_timeout`, `idle_timeout`, reddedilen teklif limiti, nezaket ipucu. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md). | Durum makinesi testleri: sırasız yazım `NOT_YOUR_TURN`; cevap odayı kapatmaz; teklif + kabul kapatır; kabul sonrası yazım `ROOM_CLOSED`; 3 ret `close_stalled`. |
+| 7 | MCP katmanı: FastMCP ile tool'lar, session ↔ ad bağı, `X-Agent-Name` otomatik join, SSE keep-alive. Bkz. [Tool'lar](/api/tools.md). | MCP Inspector ile tüm tool'lar çağrılır. 60 sn wait kopmadan döner. |
+| 8 | Auth middleware: Bearer token kontrolü (`/healthz` hariç). | Token'sız istek 401. |
+| 9 | `/transcript/{room}` endpoint'i (Markdown ve JSON). | Döküm kapanış özetini başta gösterir. |
+| 10 | `conversation_loop` prompt'u ve `prompts/agent-loop.md` v1. | Prompt sürüm numarası taşır. |
+| 11 | Entegrasyon testi: MCP Python client ile iki sanal agent konuşur ve kapanır. | CI'da geçer. |
+| 12 | `scripts/closing_report.py`: JSON dökümden kapanış ölçümleri. Bkz. [Kapanış Denemeleri](/plan/closing-experiments.md). | Örnek dökümde doğru sayılar. |
+| 13 | Yerel deneme: iki Claude Code oturumu, `localhost`. | T-01 – T-07 ve K-01 – K-06 elle geçer. |
+| 14 | Docker imajı ve compose, Caddy ile KVM2 deploy. Bkz. [Deploy](/infra/deployment.md). | KVM2 üzerinde T-01 – T-07 geçer. |
+| 15 | İstemci doğrulama: Antigravity ve Gemini CLI ile K-07. | [OQ-004](/open-questions/istemci-destegi.md) kapanır. |

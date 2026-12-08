@@ -1,0 +1,7 @@
+# Plan
+
+* [Yol Haritası](roadmap.md) - Fazlar, çıktılar ve bitiş ölçütleri.
+* [Faz 1 İş Listesi](phase-1-tasks.md) - MVP'nin kodlama görevleri.
+* [Test Senaryoları](test-scenarios.md) - Mesaj ve dosya kabul testleri.
+* [Kapanış Denemeleri](closing-experiments.md) - Kapanış protokolünü iki agent ile ayarlama planı.
+* [Proje Yapısı](repo-layout.md) - Kod deposunun klasör düzeni.

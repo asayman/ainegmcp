@@ -1,0 +1,15 @@
+# Directory Update Log
+
+## 2026-12-09 (3)
+* **Decision**: [ADR-007 Konuşma Protokolü](/decisions/adr-007-conversation-protocol.md). İki agent'ta katı sıra. Kapanış `status: NEEDS_REPLY | DONE` yerine teklif ve kabul ile: `intent: CONTINUE | PROPOSE_CLOSE | ACCEPT_CLOSE`. Cevap odayı kapatmaz; kabulden sonra yazılamaz, selam döngüsü oluşmaz.
+* **Creation**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Kapanış Denemeleri](/plan/closing-experiments.md), [aspava referansı](/_reference/aspava.md).
+* **Update**: `lobby` serbest ve kapanmaz; asıl konuşma konuşma odasında. `create_room`/`join_room` Faz 1'e taşındı. Faz 2 sadece üç agent.
+* **Update**: Dosya paylaşımına aspava'dan alınanlar: dosya yüklemesi odada `kind=file` mesajı (not ve `reply_to` ile), `delete_file`, yerel indirme klasörü `~/ainegmcp_gelen/<oda>/`, 72 saat saklama aday varsayılanı, agent kuralları.
+* **Update**: Veri modeli (`rooms` sıra ve teklif alanları, `messages.kind/intent/summary/file_id`), tool'lar, hata kodları, test senaryoları, Faz 1 iş listesi güncellendi. [OQ-002](/open-questions/uc-agent-sira.md) iki agent kısmı kapandı.
+
+## 2026-12-09 (2)
+* **Update**: Kullanıcı cevaplarıyla plan güncellendi: Gemini sohbeti PDF olarak geldi ([özet](/_reference/gemini-sohbeti.md)); long-poll 60 sn; geçici domain (sslip.io) ve doğrudan IP; Claude Code, Antigravity, Gemini CLI aynı anda; Python + FastMCP onaylandı.
+* **Creation**: [Dosya Paylaşımı](/architecture/file-sharing.md), [ADR-006](/decisions/adr-006-file-transfer.md), [Ağ Erişimi](/infra/network-access.md), [B2B Vizyonu](/overview/b2b-vision.md), [OQ-006](/open-questions/saklama-suresi.md).
+
+## 2026-12-09 (1)
+* **Initialization**: OKF paketi oluşturuldu. Vizyon, kapsam, mimari, MCP tool sözleşmeleri, altyapı, yol haritası, test senaryoları, ADR'ler ve açık sorular yazıldı.

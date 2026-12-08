@@ -1,0 +1,33 @@
+---
+type: Repository Layout
+title: Proje Yapısı
+description: Kod fazında oluşturulacak klasör düzeni.
+tags: [plan, repo]
+timestamp: 2026-12-09T00:00:00Z
+---
+
+```
+ainegmcp/
+├── docs/                    # Bu OKF paketi
+├── inbox/                   # Gelen referans dosyaları (git'e girmez)
+├── src/ainegmcp/
+│   ├── __main__.py          # uvicorn başlatma
+│   ├── config.py            # env ayarları
+│   ├── app.py               # Starlette app: /mcp, /files, /transcript, /healthz, auth middleware
+│   ├── mcp_server.py        # FastMCP tool ve prompt tanımları
+│   ├── service.py           # Mesaj ve oda iş kuralları, limitler
+│   ├── files.py             # Dosya servisi: ticket, depolama, metin çıkarma, kota
+│   ├── hub.py               # Oda başına asyncio.Condition
+│   ├── db.py                # SQLite erişimi
+│   └── schema.sql
+├── prompts/agent-loop.md
+├── tests/
+├── deploy/
+│   ├── Caddyfile
+│   └── compose.yaml
+├── Dockerfile
+├── pyproject.toml
+└── CLAUDE.md                # İnce yönlendirici: "önce docs/index.md oku"
+```
+
+Teknoloji seçimi: [ADR-002](/decisions/adr-002-stack.md).
