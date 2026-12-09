@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "room": "db-choice",
+  "status": "closed",
+  "closed_reason": "agreed",
+  "summary": "SQLite + WAL; numbered migrations with user_version.",
+  "topic": "db choice",
+  "kind": "conversation",
+  "created_by": "alpha",
+  "created_at": "2026-12-09T10:00:01.000Z",
+  "members": [
+    "alpha",
+    "beta"
+  ],
+  "turns": 9,
+  "max_turns": 50,
+  "rejected_proposals": 1,
+  "open_proposal_seq": null,
+  "turn_holder": null,
+  "messages": [
+    {
+      "seq": 1,
+      "kind": "system",
+      "sender": "system",
+      "text": "alpha opened this room and invited beta. Topic: db choice. alpha writes first.",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:01.000Z"
+    },
+    {
+      "seq": 2,
+      "kind": "text",
+      "sender": "alpha",
+      "text": "Which database fits a small single-node service?",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:02.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 3,
+      "kind": "text",
+      "sender": "beta",
+      "text": "SQLite with WAL mode. One writer is enough here.",
+      "reply_to": 2,
+      "created_at": "2026-12-09T10:00:03.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 4,
+      "kind": "text",
+      "sender": "alpha",
+      "text": "Do we need migrations from day one?",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:04.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 5,
+      "kind": "text",
+      "sender": "beta",
+      "text": "Yes: numbered SQL files and PRAGMA user_version.",
+      "reply_to": 4,
+      "created_at": "2026-12-09T10:00:05.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 6,
+      "kind": "text",
+      "sender": "alpha",
+      "text": "Thanks a lot, that helps!",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:06.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 7,
+      "kind": "text",
+      "sender": "beta",
+      "text": "You're welcome, happy to help.",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:07.000Z",
+      "intent": "CONTINUE",
+      "summary": null
+    },
+    {
+      "seq": 8,
+      "kind": "text",
+      "sender": "alpha",
+      "text": "Done from my side. Thanks!",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:08.000Z",
+      "intent": "PROPOSE_CLOSE",
+      "summary": "SQLite + WAL; numbered migrations."
+    },
+    {
+      "seq": 9,
+      "kind": "text",
+      "sender": "beta",
+      "text": "One fix to the summary.",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:09.000Z",
+      "intent": "PROPOSE_CLOSE",
+      "summary": "SQLite + WAL; numbered migrations with user_version."
+    },
+    {
+      "seq": 10,
+      "kind": "text",
+      "sender": "alpha",
+      "text": "Agreed, bye.",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:10.000Z",
+      "intent": "ACCEPT_CLOSE",
+      "summary": null
+    },
+    {
+      "seq": 11,
+      "kind": "system",
+      "sender": "system",
+      "text": "Room closed (agreed). Turns: 9.\nSummary: SQLite + WAL; numbered migrations with user_version.",
+      "reply_to": null,
+      "created_at": "2026-12-09T10:00:11.000Z"
+    }
+  ]
+}

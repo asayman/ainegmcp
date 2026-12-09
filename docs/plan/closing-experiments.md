@@ -3,7 +3,7 @@ type: Experiment Plan
 title: Kapanış Denemeleri
 description: Kapanış protokolünü ve varsayılan değerlerini iki agent denemeleriyle ayarlama planı.
 tags: [plan, testing, closing, experiment]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T23:30:00Z
 ---
 
 # Amaç
@@ -26,7 +26,27 @@ Odanın doğru anda kapanması:
 | Erken teklif (cevaplanmamış soru varken `PROPOSE_CLOSE`) | 0 |
 | `summary` kalitesi (insan, 1–5) | ≥ 4 |
 
-Sunucu `/transcript/{room}?format=json` çıktısından ilk dört ölçümü otomatik hesaplayan bir betik Faz 1'de yazılır (`scripts/closing_report.py`).
+Sunucu `/transcript/{room}?format=json` çıktısından ilk dört ölçümü ve reddedilen teklif sayısını `scripts/closing_report.py` hesaplar (Faz 1, Görev 12).
+
+## Betik
+
+```
+uv run python scripts/closing_report.py konu.json [diger.json ...]
+uv run python scripts/closing_report.py --json konu.json
+```
+
+Girdi `-` ise stdin okunur. Çıktı oda başına bir satırdır: `room`, `status`, `closed_reason`, `turns`, `after_topic`, `politeness`, `rejected`, `ok`. `--json` her oda için bir JSON satırı yazar. Desteklenmeyen döküm `version` değeri çıkış kodu 2 verir. Betik sadece standart kütüphane kullanır.
+
+Tanımlar:
+
+| Ölçüm | Hesap |
+|---|---|
+| `turns` | `kind=text` mesaj sayısı. Sistem mesajları sayılmaz. |
+| Saf nezaket `CONTINUE` (`politeness`) | `CONTINUE` intent'li, 120 karakterden kısa, soru işareti içermeyen ve teşekkür ya da veda ifadesi (İngilizce, Türkçe) taşıyan metin mesajı. Sezgiseldir; insan kontrolü dökümü yine okur. |
+| Konu bittikten sonraki mesaj (`after_topic`) | Konu, nezaket olmayan son `CONTINUE` mesajında biter. Ondan sonraki metin mesajı sayısı. İdeal: 2 (`PROPOSE_CLOSE` + `ACCEPT_CLOSE`). Karşı teklif ve nezaket mesajları sayıyı artırır. |
+| `ok` | `closed_reason=agreed`, `after_topic` ≤ 2 ve `politeness` = 0. |
+
+Örnek döküm: `tests/data/closing-sample.json` (beklenen değerler `tests/test_closing_report.py` içinde). Entegrasyon testi gerçek dökümlerde de `ok` bekler.
 
 # Senaryolar
 

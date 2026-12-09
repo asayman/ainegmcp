@@ -23,11 +23,13 @@ import httpx2
 from conftest import ADMIN_TOKEN
 from mcp.client import Client
 from mcp_helpers import client, ok
+from script_helpers import load_script
 
 ROOM = "konu"
 ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 MAX_EMPTY_WAITS = 5  # agent-loop.md, loop step 4
 RUN_TIMEOUT_S = 30
+closing_report = load_script("closing_report")
 
 
 @dataclass
@@ -173,6 +175,8 @@ async def test_question_answer_then_agreed_close(admin_url: str) -> None:
     assert [m["sender"] for m in msgs] == ["alpha", "beta"] * 3  # strict alternation
     assert [m["intent"] for m in msgs] == ["CONTINUE"] * 4 + ["PROPOSE_CLOSE", "ACCEPT_CLOSE"]
     assert t["turns"] == 6
+    r = closing_report.report(t)
+    assert (r.after_topic, r.politeness, r.rejected_proposals, r.ok) == (2, 0, 0, True)
     # Answers point at the question they answer.
     assert msgs[1]["reply_to"] == msgs[0]["seq"]
     assert msgs[3]["reply_to"] == msgs[2]["seq"]
@@ -205,6 +209,8 @@ async def test_dropped_proposal_then_close(admin_url: str) -> None:
         "PROPOSE_CLOSE", "ACCEPT_CLOSE",
     ]
     assert t["turns"] == 7
+    r = closing_report.report(t)
+    assert (r.after_topic, r.politeness, r.rejected_proposals, r.ok) == (2, 0, 1, True)
 
 
 async def test_markdown_transcript_starts_with_closing(admin_url: str) -> None:
