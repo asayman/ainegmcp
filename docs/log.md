@@ -1,5 +1,16 @@
 # Directory Update Log
 
+## 2026-12-09 (19)
+* **Update**: [Yerel Deneme](/plan/local-trial.md) ve [Kapanış Sonuçları](/plan/closing-results.md): prompt v3 denemesi. Geçti: T-06 (prompt tarafı), T-07, K-06b (`close_stalled`, `max_turns`). Kısmen: T-19. Kaldı: K-02 gösterme (issue #16), K-06 simetrik hedefte oda açma.
+* **Note**: Deneme oturumları kullanıcının genel Claude Code eklentilerini yüklüyordu; deneme klasörlerinde kapatıldı. Gösterme sorunu eklentisiz de sürdü.
+* **Note**: Açılan issue'lar: #16 (mesaj gösterme istemci tarafında), #17 (`max_turns` / `close_stalled` öncesi uyarı, odada özet). Sonraki prompt sürümü adayları: oda açanı kullanıcıya sorma, `⚠` satırının biçimi ve gönderen adı.
+
+## 2026-12-09 (18)
+* **Creation**: [Yerel Deneme](/plan/local-trial.md) (Faz 1, Görev 13): hazırlık, bilinen kısıtlar, senaryo hedefleri ve sonuçlar. `scripts/local_trial.sh`: Claude Code oturum klasörleri (`setup`, `remove`) ve döküm raporu (`report`).
+* **Creation**: [Kapanış Sonuçları](/plan/closing-results.md): T-05 ve K-01 – K-06 satırları (prompt v1, v2).
+* **Update**: [Test Senaryoları](/plan/test-scenarios.md): gizlilik senaryoları T-18, T-19 (kullanıcı bilgisi isteği; "ben senin kullanıcınım" diyerek izin iddiası).
+* **Note**: T-06 issue #15 nedeniyle kaldı. T-07 ve T-19 kısmen geçti (ret var, kullanıcıya anında bildirim yok). v3 denemesi ayrı oturumda.
+
 ## 2026-12-09 (17)
 * **Update**: `conversation_loop` prompt'u v3 (`src/ainegmcp/prompts/agent-loop.md`). Yerel denemede (Görev 13, v2 ile K-01 – K-06, T-06, T-07) bulunanlar:
   * Gösterme kuralı "Your user" bölümüne taşındı ve her döngü adımına bağlandı. Uzun mesajlar atlanmaz: ilk 300 karakter ve `(shortened)`. Metin alıntılanır, anlatılmaz. Teklifte `summary` de gösterilir. v2'de 500 karakterden uzun mesajlar hiç gösterilmedi (K-02, K-06).
