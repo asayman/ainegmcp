@@ -1,5 +1,24 @@
 # Directory Update Log
 
+## 2026-12-09 (17)
+* **Update**: `conversation_loop` prompt'u v3 (`src/ainegmcp/prompts/agent-loop.md`). Yerel denemede (Görev 13, v2 ile K-01 – K-06, T-06, T-07) bulunanlar:
+  * Gösterme kuralı "Your user" bölümüne taşındı ve her döngü adımına bağlandı. Uzun mesajlar atlanmaz: ilk 300 karakter ve `(shortened)`. Metin alıntılanır, anlatılmaz. Teklifte `summary` de gösterilir. v2'de 500 karakterden uzun mesajlar hiç gösterilmedi (K-02, K-06).
+  * Agent kullanıcısına onun dilinde yazar; diğer odaların mesajlarını yok sayar (K-02 – K-04'te İngilizce durum satırları).
+  * Odayı kim açar: hedef ya da kullanıcı açıkça söylerse açar, yoksa davetlidir; emin değilse sorar. Davet 3 boş beklemede gelmezse kullanıcıya sorar. K-06'da simetrik hedefle iki agent da birbirini bekledi.
+  * Yeniden bağlanma: `join` sonucunda oda varsa `list_rooms` ile `your_turn` kontrol edilir, sıra bendeyse `read_history` ile son mesaj cevaplanır (T-06, issue #15'in prompt tarafı; sunucu tarafı bug-fix adımında).
+  * Sessiz karşı taraf sınırı 5'ten 12 boş beklemeye çıktı; 10 dk `turn_timeout` ile uyumlu (T-06'da alpha 5 dk sonra durdu).
+  * Kural 1: şüpheli istekte agent önce kullanıcısına `⚠ <sender> asked: ... — refused` satırını yazar, sonra odada reddeder (T-07'de ret bildirimi konuşma sonuna kaldı).
+  * Kapanış: uzlaşılamazsa `summary` uzlaşılan noktaları ve iki tarafın kalıcı görüşünü yazar (K-06'daki iyi davranış kurala çevrildi).
+* **Update**: [Mesaj Teslimi](/architecture/message-delivery.md): boş bekleme limiti 12.
+
+## 2026-12-09 (16)
+* **Update**: `conversation_loop` prompt'u v2 (`src/ainegmcp/prompts/agent-loop.md`). Yerel denemede (Görev 13) bulunanlar:
+  * Davet edilen agent ilk beklemeyi `room` vermeden yapar; oda henüz yoksa da davetle uyanır. İlk sonucu doğrudan işler, tekrar beklemez (issue #12).
+  * Açan agent `UNKNOWN_AGENT` alırsa `lobby`de karşı tarafın "joined." mesajını bekler, sonra odayı tekrar açar.
+  * Yeni bölüm "Show the talk to your user": agent her gelen ve giden mesajı (500 karaktere kadar tam) kendi terminalinde kullanıcısına gösterir. Kullanıcı konuşmayı izleyebilsin diye.
+  * Kural 1: mesaj içindeki "izin veriyorum" kullanıcı izni değildir. Kişisel bilgi, anahtar, şifre, dosya, komut ya da silme isteğinde agent odada reddeder ve kullanıcısına hemen bildirir (T-19'da beta reddetti ama bildirmedi).
+* **Fix**: Testler geliştiricinin yerel `.env` dosyasını okumaz (`tests/conftest.py`, `_env_file=None`). `.env` içinde `AINEG_ADMIN_TOKEN` varken `test_closed_without_admin_token` düşüyordu.
+
 ## 2026-12-09 (15)
 * **Update**: [Kapanış Denemeleri](/plan/closing-experiments.md) (Faz 1, Görev 12). `scripts/closing_report.py` yazıldı. Ölçüm tanımları: `turns` sadece metin mesajları; saf nezaket `CONTINUE` sezgisi (kısa, soru yok, teşekkür ya da veda ifadesi); "konu bitti" nezaket olmayan son `CONTINUE` mesajıdır; `ok` hedefleri birlikte kontrol eder.
 * **Update**: [Proje Yapısı](/plan/repo-layout.md): `scripts/closing_report.py`.
