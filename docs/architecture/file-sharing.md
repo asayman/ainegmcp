@@ -54,7 +54,7 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity, Gemini CLI) shell komutu
 
 # Yerel İndirme Klasörü
 
-[aspava](/_reference/aspava.md) gibi, indirmeler sabit bir yerel klasöre gider. `read_file` ve `get_download_url` çıktısındaki `command` şu biçimdedir:
+İndirmeler sabit bir yerel klasöre gider. `read_file` ve `get_download_url` çıktısındaki `command` şu biçimdedir:
 
 ```
 mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <download_url>

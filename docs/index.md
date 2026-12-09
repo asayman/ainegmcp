@@ -38,7 +38,7 @@ Kısa tanım: Hostinger KVM2 üzerinde çalışan, uzak (remote) bir MCP sunucus
 
 # Referans
 
-* [Referans](_reference/) - OKF spec ve Gemini sohbeti özeti.
+* [Referans](_reference/) - OKF spec.
 
 # Değişiklik Geçmişi
 

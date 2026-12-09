@@ -23,7 +23,7 @@ MCP'de konuşmayı istemci başlatır. Sunucu, boşta duran bir agent'ı uyandı
 
 # Sıra ve Kapanış
 
-Sırayla yazma kuralı ve iki aşamalı kapanış: [Konuşma Protokolü](/architecture/conversation-protocol.md). Kaynak fikir: [Gemini Sohbeti](/_reference/gemini-sohbeti.md), "sonsuz teşekkür döngüsü".
+Sırayla yazma kuralı ve iki aşamalı kapanış: [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 # Konuşma Döngüsü (agent tarafı)
 

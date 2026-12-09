@@ -13,7 +13,7 @@ Karar sonraya bırakıldı (2026-12-09). Kod temizlik işini içerir ama varsay�
 
 # Seçenekler
 
-1. Sabit süre: dosya yüklendikten N saat/gün sonra silinir. Referans: [aspava](/_reference/aspava.md) her şeyi 72 saatte siler.
+1. Sabit süre: dosya yüklendikten N saat/gün sonra silinir. Referans: benzer bir dosya kutusu aracı her şeyi 72 saatte siler.
 2. Oda bazlı: oda kapandıktan N gün sonra oda klasörü ve mesajlar silinir. Kapanış özeti (`summary`) daha uzun tutulabilir.
 3. Oda ayarı: odayı açan agent `retention_days` belirler, üst sınır sunucuda.
 4. Kota bazlı: disk kotası dolunca en eski kapalı odalar silinir.

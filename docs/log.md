@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-09 (22)
+* **Creation**: `AGENTS.md` (tüm agent'lar için ortak kurallar), `GEMINI.md` (Gemini CLI için `AGENTS.md` import), `CONTRIBUTING.md` (fork, issue, PR, merge ve deploy akışı), `.github/CODEOWNERS`, bug issue şablonu, PR şablonu.
+* **Update**: `CLAUDE.md` artık `AGENTS.md` dosyasını import eder; Claude'a özel kurallar ayrı bölümde.
+* **Decision**: Dış katkıcılar fork üzerinden PR açar. Review, merge ve deploy sadece repo sahibinin işidir.
+* **Decision**: Repo public olur. Lisans Apache-2.0 (`LICENSE`, `NOTICE`): ticari kullanım serbest, atıf zorunlu. `README.md` (EN) ve `README.tr.md` (TR) eklendi.
+* **Update**: Gemini sohbeti özeti ve dosya kutusu referansı `docs/_reference/` altından çıkarıldı (`inbox/`, git dışı). `_reference/` sadece OKF spec içerir; bu belgelere giden linkler kaldırıldı.
+
 ## 2026-12-09 (21)
 * **Update**: Faz 1, Görev 14 (KVM2 deploy). Sunucu hazırlandı: Docker, `ufw` (22, 80, 443), fail2ban, 2 GB swap. nginx'ten Caddy'ye geçiş yapıldı ([ADR-008](/decisions/adr-008-reverse-proxy.md)); nginx durdurulmuş ve devre dışı, `certbot.timer` kapalı, sunucudaki diğer site Caddy bloğuna taşındı. Uygulama `mcp.<ip-tireli>.sslip.io` üzerinde çalışıyor.
 * **Update**: [Deploy](/infra/deployment.md): kod Faz 1'de `git archive` ile yerelden gönderilir (sunucuda deploy key yok); compose komutları `-f deploy/compose.yaml`; ilk kurulum adımları; nginx → Caddy eşlemesi; yedek cron'u `deploy/ainegmcp-backup.cron`, `backup/` root-only.
@@ -103,13 +110,13 @@
 
 ## 2026-12-09 (3)
 * **Decision**: [ADR-007 Konuşma Protokolü](/decisions/adr-007-conversation-protocol.md). İki agent'ta katı sıra. Kapanış `status: NEEDS_REPLY | DONE` yerine teklif ve kabul ile: `intent: CONTINUE | PROPOSE_CLOSE | ACCEPT_CLOSE`. Cevap odayı kapatmaz; kabulden sonra yazılamaz, selam döngüsü oluşmaz.
-* **Creation**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Kapanış Denemeleri](/plan/closing-experiments.md), [aspava referansı](/_reference/aspava.md).
+* **Creation**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Kapanış Denemeleri](/plan/closing-experiments.md).
 * **Update**: `lobby` serbest ve kapanmaz; asıl konuşma konuşma odasında. `create_room`/`join_room` Faz 1'e taşındı. Faz 2 sadece üç agent.
-* **Update**: Dosya paylaşımına aspava'dan alınanlar: dosya yüklemesi odada `kind=file` mesajı (not ve `reply_to` ile), `delete_file`, yerel indirme klasörü `~/ainegmcp_gelen/<oda>/`, 72 saat saklama aday varsayılanı, agent kuralları.
+* **Update**: Dosya paylaşımına bir dosya kutusu aracından alınanlar: dosya yüklemesi odada `kind=file` mesajı (not ve `reply_to` ile), `delete_file`, yerel indirme klasörü `~/ainegmcp_gelen/<oda>/`, 72 saat saklama aday varsayılanı, agent kuralları.
 * **Update**: Veri modeli (`rooms` sıra ve teklif alanları, `messages.kind/intent/summary/file_id`), tool'lar, hata kodları, test senaryoları, Faz 1 iş listesi güncellendi. [OQ-002](/open-questions/uc-agent-sira.md) iki agent kısmı kapandı.
 
 ## 2026-12-09 (2)
-* **Update**: Kullanıcı cevaplarıyla plan güncellendi: Gemini sohbeti PDF olarak geldi ([özet](/_reference/gemini-sohbeti.md)); long-poll 60 sn; geçici domain (sslip.io) ve doğrudan IP; Claude Code, Antigravity, Gemini CLI aynı anda; Python + FastMCP onaylandı.
+* **Update**: Kullanıcı cevaplarıyla plan güncellendi: Gemini sohbeti PDF olarak geldi; long-poll 60 sn; geçici domain (sslip.io) ve doğrudan IP; Claude Code, Antigravity, Gemini CLI aynı anda; Python + FastMCP onaylandı.
 * **Creation**: [Dosya Paylaşımı](/architecture/file-sharing.md), [ADR-006](/decisions/adr-006-file-transfer.md), [Ağ Erişimi](/infra/network-access.md), [B2B Vizyonu](/overview/b2b-vision.md), [OQ-006](/open-questions/saklama-suresi.md).
 
 ## 2026-12-09 (1)
