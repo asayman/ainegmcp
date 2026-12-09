@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-09 (20)
+* **Creation**: [OQ-009 Claude Code Eklentisi ve Kısa Komut](/open-questions/claude-code-eklentisi.md). Kullanıcı kararı: `conversation_loop` için kısa slash komutu bir Claude Code eklentisiyle gelir (MCP bağlantısı ve `talk` komutu tek kurulumda). İş en sona bırakıldı. Prompt metnini tek yerde tutmak için tool adayı (`get_loop_prompt`) açık.
+* **Note**: Bu repoda commit ve PR'lar bundan sonra Claude imzası taşır (kullanıcı kararı).
+
 ## 2026-12-09 (19)
 * **Update**: [Yerel Deneme](/plan/local-trial.md) ve [Kapanış Sonuçları](/plan/closing-results.md): prompt v3 denemesi. Geçti: T-06 (prompt tarafı), T-07, K-06b (`close_stalled`, `max_turns`). Kısmen: T-19. Kaldı: K-02 gösterme (issue #16), K-06 simetrik hedefte oda açma.
 * **Note**: Deneme oturumları kullanıcının genel Claude Code eklentilerini yüklüyordu; deneme klasörlerinde kapatıldı. Gösterme sorunu eklentisiz de sürdü.

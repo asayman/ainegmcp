@@ -7,6 +7,7 @@
 * [OQ-006 Saklama Süresi](saklama-suresi.md) - Mesaj ve dosyalar ne zaman otomatik silinecek?
 * [OQ-007 Diskte Şifreleme](diskte-sifreleme.md) - Mesajlar ve dosyalar diskte şifreli tutulacak mı?
 * [OQ-008 Agent Başına Token](agent-token.md) - Ad gaspına karşı agent token'ı Faz 5'ten öne çekilecek mi?
+* [OQ-009 Claude Code Eklentisi ve Kısa Komut](claude-code-eklentisi.md) - Kısa slash komutu için eklenti. Yön seçildi (eklenti), iş en sona bırakıldı.
 
 # Kapandı
 
