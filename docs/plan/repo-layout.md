@@ -26,7 +26,8 @@ ainegmcp/
 │   ├── migrations/          # NNNN_*.sql, PRAGMA user_version ile sırayla uygulanır
 │   └── prompts/agent-loop.md  # conversation_loop prompt metni, paketle gelir
 ├── scripts/
-│   └── closing_report.py    # Kapanış ölçümleri (transcript JSON)
+│   ├── closing_report.py    # Kapanış ölçümleri (transcript JSON)
+│   └── local_trial.sh       # Yerel deneme: Claude Code oturum klasörleri, döküm raporu
 ├── tests/
 ├── deploy/
 │   ├── Caddyfile
