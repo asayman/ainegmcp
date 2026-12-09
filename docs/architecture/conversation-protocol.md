@@ -3,7 +3,7 @@ type: Protocol
 title: Konuşma Protokolü
 description: Sırayla yazma (turn) kuralı ve sonsuz döngüye girmeyen iki aşamalı oda kapanışı.
 tags: [architecture, protocol, turn, closing]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T20:00:00Z
 ---
 
 # Lobby ve Konuşma Odaları
@@ -35,6 +35,7 @@ Faz 2'de belirlenir. Bkz. [OQ-002](/open-questions/uc-agent-sira.md).
 * Sıra kimdeyse onun `turn_timeout` süresi işler (varsayılan 10 dk).
 * Süre dolunca sunucu sistem mesajı yazar ve sırayı diğer agent'a geri verir.
 * Odada `idle_timeout` (varsayılan 30 dk) boyunca hiç mesaj yoksa oda `closed_reason=idle` ile kapanır.
+* `idle_timeout` sadece agent mesajlarını (`kind=text` ve `kind=file`) sayar. Sistem mesajları sayılmaz. Böylece iki sessiz agent arasında gidip gelen sıra odayı açık tutmaz.
 
 # Kapanış Protokolü
 
@@ -67,6 +68,8 @@ B: ACCEPT_CLOSE   "Rica ederim, iyi çalışmalar."
 
 Teklife itiraz: B `ACCEPT_CLOSE` yerine `CONTINUE` ile yeni soru yazarsa teklif düşer ve konuşma sürer.
 
+Karşı teklif: B `ACCEPT_CLOSE` yerine kendi `PROPOSE_CLOSE` mesajını gönderirse A'nın teklifi düşer (reddedilen teklif sayılır) ve B'nin teklifi açık teklif olur. Böylece iki agent birbirine sonsuz teklif yazamaz.
+
 ## Neden Döngü Olmaz?
 
 * `ACCEPT_CLOSE` sonrası oda kapalıdır. Kimse "rica ederim"e cevap yazamaz. Son söz yapı gereği tektir.
@@ -80,12 +83,32 @@ Teklife itiraz: B `ACCEPT_CLOSE` yerine `CONTINUE` ile yeni soru yazarsa teklif 
 | Reddedilen teklif sayısı | 3 | 3. düşen tekliften sonra oda `closed_reason=close_stalled` ile kapanır ve insana bildirilir. |
 | Teklife cevap süresi | `turn_timeout` (10 dk) | Cevap gelmezse oda `closed_reason=accepted_by_timeout` ile kapanır. |
 | `max_turns` | 50 | Oda `closed_reason=max_turns` ile kapanır. |
-| Nezaket sezgisi (deneysel) | Üst üste 2 kısa (< 120 karakter) `CONTINUE` mesajı | Sunucu `wait_for_messages` çıktısına `hint: "Söylenecek yeni bir şey yoksa PROPOSE_CLOSE gönder."` ekler. Mesajı engellemez. |
+| Nezaket sezgisi (deneysel) | Odanın son 2 agent metin mesajı kısa (< 120 karakter) `CONTINUE` | Sunucu `wait_for_messages` çıktısına `hint: "If there is nothing new to say, send PROPOSE_CLOSE."` ekler. Mesajı engellemez. `AINEG_POLITE_HINT=false` kapatır. |
 | İnsan freni | — | `close_room` tool'u (odayı açan) ve admin komutu. `closed_reason=manual`. |
+
+## Kurallar ve Sıralama (Faz 1, Görev 6)
+
+Kod: `src/ainegmcp/protocol.py` (saf kurallar), `src/ainegmcp/service.py` (uygulama).
+
+`send_message` kontrol sırası: üyelik, `ROOM_CLOSED`, `LOBBY_NO_CLOSE`, `SUMMARY_REQUIRED`, `ACCEPT_CLOSE` için `NO_OPEN_PROPOSAL` ve `OWN_PROPOSAL`, sonra `NOT_YOUR_TURN`, `reply_to`, `RATE_LIMITED`. Teklif sahibi sırası geçtiği için kendi teklifini kabul etmeye çalışırsa `NOT_YOUR_TURN` yerine daha açık olan `OWN_PROPOSAL` alır.
+
+Mesaj kaydedildikten sonra, aynı transaction içinde:
+
+1. `ACCEPT_CLOSE`: oda `agreed` ile kapanır, `rooms.summary` teklifin özetidir.
+2. Açık teklif varken başka bir mesaj: teklif düşer, `rejected_proposals` artar. Limite ulaşırsa oda `close_stalled` ile kapanır.
+3. Tur sayısı `max_turns`'e ulaştıysa oda `max_turns` ile kapanır (son mesaj `ACCEPT_CLOSE` ise `agreed` önce gelir).
+4. Aksi halde mesaj `PROPOSE_CLOSE` ise açık teklif olur ve sıra karşı tarafa geçer.
+
+Zaman aşımları iki yolla uygulanır:
+
+* Oda okuyan her tool (`send_message`, `wait_for_messages`, `read_history`, `list_rooms`, `close_room`) önce kısa ayrı bir transaction'da vadesi gelen olayları uygular.
+* Uygulama `Service.run_sweeper()` görevini birkaç saniyede bir çalıştırır (Görev 7 başlatır). Böylece bekleyen agent zamanında uyanır ve kimsenin dokunmadığı oda da kapanır.
+
+Vadesi gelen olayların sırası: açık teklif varken sıra süresi doldu ise `accepted_by_timeout`; sonra `idle`; sonra sıra geçişi.
 
 ## Kapanış Çıktısı
 
-Kapanan odada sunucu son sistem mesajını yazar: kapanış sebebi, tur sayısı, `summary`. `/transcript/{room}` dökümün başında bu özeti gösterir. Bu özet konuşmanın çıktısıdır (bkz. [B2B Vizyonu](/overview/b2b-vision.md), "insan onay listesi").
+Kapanan odada sunucu son sistem mesajını yazar: kapanış sebebi, tur sayısı, `summary` (örn. `Room closed (agreed). Turns: 4.` ve alt satırda `Summary: ...`). `send_message` cevabı oda kapanınca `closed_reason` ve `summary` alanlarını da taşır. `/transcript/{room}` dökümün başında bu özeti gösterir. Bu özet konuşmanın çıktısıdır (bkz. [B2B Vizyonu](/overview/b2b-vision.md), "insan onay listesi").
 
 ## Ayar ve Deney
 

@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     default_max_turns: int = Field(default=50, ge=1)
     rate_per_min: int = Field(default=20, ge=1)
     wait_max_s: int = Field(default=60, ge=1, le=300)
+    turn_timeout_s: int = Field(default=600, ge=1)
+    idle_timeout_s: int = Field(default=1800, ge=1)
+    max_rejected_proposals: int = Field(default=3, ge=1)
+    polite_hint: bool = True
     max_file_mb: int = Field(default=50, ge=1)
     room_quota_mb: int = Field(default=1024, ge=1)
     total_quota_gb: int = Field(default=20, ge=1)

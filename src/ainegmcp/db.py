@@ -554,6 +554,24 @@ async def last_message_at(conn: Conn, room: str) -> str | None:
     return row[0] if row else None
 
 
+async def last_activity_at(conn: Conn, room: str) -> str | None:
+    """Time of the last agent message (text or file). System messages do not count."""
+    row = await _one(
+        conn, "SELECT max(created_at) FROM messages WHERE room = ? AND kind != 'system'", (room,)
+    )
+    return row[0] if row else None
+
+
+async def recent_text_messages(conn: Conn, room: str, n: int) -> list[Message]:
+    """The last `n` agent text messages of the room, newest first."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM messages WHERE room = ? AND kind = 'text' ORDER BY seq DESC LIMIT ?",
+        (room, n),
+    )
+    return [_message(r) for r in rows]
+
+
 # --- files ------------------------------------------------------------------
 
 
