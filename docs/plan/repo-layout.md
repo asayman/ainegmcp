@@ -18,6 +18,7 @@ ainegmcp/
 │   ├── service.py           # Mesaj ve oda iş kuralları, limitler
 │   ├── protocol.py          # Konuşma protokolü: sıra, intent durum makinesi, zaman aşımları
 │   ├── errors.py            # ServiceError (hata kodları)
+│   ├── transcript.py        # /transcript dökümü: Markdown ve JSON
 │   ├── files.py             # Dosya servisi: ticket, depolama, metin çıkarma, kota
 │   ├── hub.py               # Oda başına asyncio.Condition
 │   ├── db.py                # SQLite erişimi

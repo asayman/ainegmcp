@@ -9,7 +9,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, ValidationError, field_validator
+from pydantic import (
+    AnyHttpUrl,
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_TOKEN_LENGTH = 32
@@ -24,6 +31,8 @@ class Settings(BaseSettings):
     )
 
     access_token: SecretStr
+    # Optional. Unset: /transcript is closed (404). See docs/decisions/adr-009-room-access.md.
+    admin_token: SecretStr | None = None
     public_url: AnyHttpUrl
 
     host: str = "127.0.0.1"
@@ -55,6 +64,22 @@ class Settings(BaseSettings):
                 f"must be at least {MIN_TOKEN_LENGTH} characters "
                 "(generate one with: openssl rand -hex 32)"
             )
+        return value
+
+    @field_validator("admin_token", mode="before")
+    @classmethod
+    def _empty_admin_token_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("admin_token")
+    @classmethod
+    def _admin_token_separate(cls, value: SecretStr | None, info: ValidationInfo) -> SecretStr | None:
+        if value is None:
+            return None
+        cls._token_strong_enough(value)
+        access = info.data.get("access_token")
+        if access is not None and value.get_secret_value() == access.get_secret_value():
+            raise ValueError("must differ from AINEG_ACCESS_TOKEN")
         return value
 
     @field_validator("log_level", mode="before")

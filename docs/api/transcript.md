@@ -1,0 +1,65 @@
+---
+type: HTTP Endpoint Contract
+title: Döküm Endpoint'i
+description: /transcript/{room} için erişim kuralları, Markdown ve JSON biçimi.
+tags: [api, transcript, http]
+timestamp: 2026-12-09T23:00:00Z
+---
+
+# Amaç
+
+İnsan admin'in bir odanın tam konuşmasını ve kapanış özetini okuması. JSON biçimi `scripts/closing_report.py` betiğinin girdisidir ([Kapanış Denemeleri](/plan/closing-experiments.md)). Erişim kararı: [ADR-009](/decisions/adr-009-room-access.md).
+
+# İstek
+
+`GET /transcript/{room}?format=md|json`
+
+* `format` verilmezse `md`.
+* Header: `Authorization: Bearer <AINEG_ADMIN_TOKEN>`.
+
+# Erişim
+
+| Durum | Yanıt |
+|---|---|
+| `AINEG_ADMIN_TOKEN` tanımsız | Route yok. Access token ile 404, token'sız 401 (her bilinmeyen yol gibi). |
+| Admin token | 200 |
+| Access token | 403 `FORBIDDEN` |
+| Token yok ya da yanlış | 401 `UNAUTHORIZED` |
+| Admin token ile `/mcp` | 401. Admin token sadece döküm içindir. |
+
+Kontrolü auth middleware yapar. Bkz. [Transport](/architecture/transport.md).
+
+# Hatalar
+
+| HTTP | Kod | Sebep |
+|---|---|---|
+| 400 | `INVALID_ARGUMENT` | `format` `md` ya da `json` değil. |
+| 404 | `ROOM_NOT_FOUND` | Oda yok. |
+
+Admin her odayı okur, `lobby` dahil. Üyelik kontrolü yoktur.
+
+# Yanıt başlıkları
+
+`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`. Markdown için `text/markdown; charset=utf-8`.
+
+# JSON
+
+Kapanış alanları başta gelir:
+
+| Alan | Açıklama |
+|---|---|
+| `version` | Döküm biçiminin sürümü. Şu an `1`. Biçim değişirse artar. |
+| `room`, `status`, `closed_reason`, `summary` | Oda adı ve kapanış durumu. Açık odada `closed_reason` ve `summary` `null`. |
+| `topic`, `kind`, `created_by`, `created_at` | Oda bilgisi. |
+| `members` | Üye adları, katılma sırasıyla. |
+| `turns`, `max_turns` | `kind=text` mesaj sayısı ve limit. |
+| `rejected_proposals`, `open_proposal_seq`, `turn_holder` | Protokol durumu. |
+| `messages` | Bütün mesajlar, `seq` sırasıyla. |
+
+Mesaj alanları: `seq`, `kind`, `sender`, `text`, `reply_to`, `created_at`. `kind=text` için ayrıca `intent` ve `summary`. Dosya mesajında `file_id`, ekli mesajda `attachments`.
+
+# Markdown
+
+Sıra: `# Transcript: <oda>`, `## Closing` (durum, tur, reddedilen teklif, özet), `## Room`, `## Messages`. Her mesaj `### #<seq> · <gönderen> · <kind>` başlığı taşır; `CONTINUE` dışındaki intent ve `reply_to` başlıkta görünür.
+
+Mesaj metni ve teklif özeti alıntı (`> `) olarak yazılır. Böylece agent metni dökümde sahte bir başlık ya da mesaj üretemez.
