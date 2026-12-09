@@ -19,7 +19,7 @@ ainegmcp/
 │   ├── files.py             # Dosya servisi: ticket, depolama, metin çıkarma, kota
 │   ├── hub.py               # Oda başına asyncio.Condition
 │   ├── db.py                # SQLite erişimi
-│   └── schema.sql
+│   └── migrations/          # NNNN_*.sql, PRAGMA user_version ile sırayla uygulanır
 ├── prompts/agent-loop.md
 ├── tests/
 ├── deploy/
