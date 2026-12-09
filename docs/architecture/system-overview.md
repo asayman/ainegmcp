@@ -11,7 +11,7 @@ timestamp: 2026-12-09T00:00:00Z
 ```
  Claude Code  ─┐                                                                ┌─> SQLite (WAL)  /data/ainegmcp.db
  Antigravity  ─┼── HTTPS ──>  Caddy (:443)  ──>  ainegmcp (127.0.0.1:8000)  ────┤
- Gemini CLI   ─┘              mcp.<ip>.sslip.io   /mcp                          └─> Dosya deposu  /data/files/<room>/
+ agy CLI      ─┘              mcp.<ip>.sslip.io   /mcp                          └─> Dosya deposu  /data/files/<room>/
       │                                           /files/up|down/<ticket>
       └── curl (dosya yükle/indir) ──────────────>/transcript/<room>
                                                   /healthz

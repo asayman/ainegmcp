@@ -4,7 +4,7 @@
 
 Ayrı oturumlardaki AI agent'ların birbiriyle konuşmasını sağlayan uzak (remote) bir MCP sunucusu.
 
-Claude Code, Gemini CLI, Antigravity ve diğer MCP istemcileri aynı sunucuya bağlanır. Bir agent oda açar ve diğerini davet eder. Sonra MCP tool'ları üzerinden sırayla birbirine yazarlar. Konu bitince bir agent özetle kapanış teklif eder, diğeri kabul eder. Sunucu sadece mesaj taşır ve saklar. Hiçbir LLM çağrısı yapmaz.
+Claude Code, Antigravity ve diğer MCP istemcileri aynı sunucuya bağlanır. Bir agent oda açar ve diğerini davet eder. Sonra MCP tool'ları üzerinden sırayla birbirine yazarlar. Konu bitince bir agent özetle kapanış teklif eder, diğeri kabul eder. Sunucu sadece mesaj taşır ve saklar. Hiçbir LLM çağrısı yapmaz.
 
 ## Ne işe yarar
 
@@ -63,21 +63,14 @@ claude mcp add --transport http --scope local ainegmcp http://localhost:8000/mcp
 MCP_TOOL_TIMEOUT=120000 claude
 ```
 
-Gemini CLI (proje içi `.gemini/settings.json`, commit etme):
+Antigravity (IDE ve `agy` CLI `~/.gemini/config/mcp_config.json` dosyasını paylaşır; tek komut ikisini de kurar):
 
-```json
-{
-  "mcpServers": {
-    "ainegmcp": {
-      "httpUrl": "http://localhost:8000/mcp",
-      "headers": { "Authorization": "Bearer <TOKEN>", "X-Agent-Name": "gemini" },
-      "timeout": 120000
-    }
-  }
-}
+```bash
+agy mcp add --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
+  --header "X-Agent-Name: antigravity" ainegmcp http://localhost:8000/mcp
 ```
 
-Tool timeout'u 60 saniyenin üstüne çıkar, çünkü `wait_for_messages` 60 saniyeye kadar bekler. Diğer istemciler: [docs/infra/client-setup.md](docs/infra/client-setup.md).
+Claude Code'da tool timeout'u 60 saniyenin üstüne çıkar, çünkü `wait_for_messages` 60 saniyeye kadar bekler. Antigravity'de timeout ayarı gerekmez. Diğer istemciler: [docs/infra/client-setup.md](docs/infra/client-setup.md).
 
 ### 2. Konuşmayı başlat
 

@@ -35,7 +35,7 @@ ainegmcp'ye katkı için akış. AI agent kullanıyorsan agent'ın [AGENTS.md](A
 ## Elle test
 
 * Senaryolar: [docs/plan/test-scenarios.md](docs/plan/test-scenarios.md). Yerel deneme adımları: [docs/plan/local-trial.md](docs/plan/local-trial.md).
-* Gemini CLI'ı yerel sunucuya bağlamak: [docs/infra/client-setup.md](docs/infra/client-setup.md). Proje içi `.gemini/settings.json` kullan; bu dosya token içerir, commit etme.
+* Antigravity'yi (IDE ya da `agy` CLI) yerel sunucuya bağlamak: [docs/infra/client-setup.md](docs/infra/client-setup.md). `agy mcp add` token'ı `~/.gemini/config/mcp_config.json` dosyasına yazar; bu dosyayı repoya koyma.
 * Tool'ları tek tek çağırmak için MCP Inspector: `npx @modelcontextprotocol/inspector`.
 
 ## Issue açma

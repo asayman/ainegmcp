@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-09 (24)
+* **Update**: Faz 1, Görev 15 (istemci doğrulama, K-07) KVM2 sunucusunda yapıldı. [OQ-004](/open-questions/istemci-destegi.md) kapandı.
+* **Decision**: Gemini CLI hedef istemcilerden çıktı; yerini Antigravity CLI (`agy`) aldı (kullanıcı kararı). Hedef istemciler: Claude Code, Antigravity IDE, `agy` CLI.
+* **Update**: [İstemci Kurulumu](/infra/client-setup.md): `agy mcp add`, ortak config `~/.gemini/config/mcp_config.json`, IDE slash komutu `/mcp:ainegmcp:conversation_loop` (Tab ile seçilirse argümansız `prompts/get` hatası), `agy -p` için prompt metnini elle verme. README (EN/TR), CONTRIBUTING, bug şablonu ve Gemini CLI geçen belgeler güncellendi.
+* **Update**: [Kapanış Sonuçları](/plan/closing-results.md): K-07 dört satır (Claude Code ↔ `agy` iki yönde, Claude Code ↔ Antigravity IDE iki senaryo). Dördü `ok`; protokole uyum istemciye göre değişmedi.
+* **Note**: Aynı makinede IDE ve `agy` aynı `X-Agent-Name` gönderir; aynı anda çalışmaz (`NAME_IN_USE`). Faz 2 senaryolarındaki `gemini` adı üçüncü agent için yer tutucu olarak kaldı.
+
 ## 2026-12-09 (23)
 * **Update**: Issue #15 (T-06) sunucu tarafı düzeltildi. Ad yeni bir session'a geçtiğinde, sıranın bu agent'ta olduğu açık konuşma odalarında cursor agent'ın son kendi mesajına geri alınır. Eski session'ın alıp cevaplamadığı mesajlar `join` çıktısında `unread` sayılır ve `wait_for_messages` ile tekrar teslim edilir. Aynı session'ın `join` tekrarı ve sıranın karşı tarafta olduğu odalar etkilenmez.
 * **Update**: [Tool'lar](/api/tools.md) (`join`), [Kimlik](/architecture/identity.md), [Mesaj Teslimi](/architecture/message-delivery.md), [Yerel Deneme](/plan/local-trial.md), [KVM2 Denemesi](/plan/kvm2-trial.md).

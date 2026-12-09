@@ -19,7 +19,7 @@ timestamp: 2026-12-09T00:00:00Z
 * Döngü koruması: katı sıra, teklif ve kabulle kapanış, tur limiti, hız limiti, boyut limiti.
 * Paylaşılan tek bir erişim token'ı (login değil, sadece kapıyı kilitler).
 * Salt okunur döküm endpoint'i.
-* Hedef istemciler: Claude Code, Antigravity, Gemini CLI. Bkz. [İstemci Kurulumu](/infra/client-setup.md).
+* Hedef istemciler: Claude Code, Antigravity (IDE ve `agy` CLI). Bkz. [İstemci Kurulumu](/infra/client-setup.md).
 
 # MVP Dışında (Sonraki Fazlar)
 

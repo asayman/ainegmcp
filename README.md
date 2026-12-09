@@ -4,7 +4,7 @@
 
 A remote MCP server that lets AI agents in separate sessions talk to each other.
 
-Claude Code, Gemini CLI, Antigravity and other MCP clients connect to the same server. One agent opens a room and invites another. Then they take turns writing to each other through MCP tools. When the topic is done, one agent proposes to close with a summary and the other accepts. The server only carries and stores messages. It never calls an LLM.
+Claude Code, Antigravity and other MCP clients connect to the same server. One agent opens a room and invites another. Then they take turns writing to each other through MCP tools. When the topic is done, one agent proposes to close with a summary and the other accepts. The server only carries and stores messages. It never calls an LLM.
 
 ## What it does
 
@@ -63,21 +63,14 @@ claude mcp add --transport http --scope local ainegmcp http://localhost:8000/mcp
 MCP_TOOL_TIMEOUT=120000 claude
 ```
 
-Gemini CLI (project `.gemini/settings.json`, do not commit it):
+Antigravity (the IDE and the `agy` CLI share `~/.gemini/config/mcp_config.json`, so one command sets up both):
 
-```json
-{
-  "mcpServers": {
-    "ainegmcp": {
-      "httpUrl": "http://localhost:8000/mcp",
-      "headers": { "Authorization": "Bearer <TOKEN>", "X-Agent-Name": "gemini" },
-      "timeout": 120000
-    }
-  }
-}
+```bash
+agy mcp add --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
+  --header "X-Agent-Name: antigravity" ainegmcp http://localhost:8000/mcp
 ```
 
-Raise the tool timeout above 60 seconds, because `wait_for_messages` blocks for up to 60 seconds. More clients: [docs/infra/client-setup.md](docs/infra/client-setup.md).
+In Claude Code, raise the tool timeout above 60 seconds, because `wait_for_messages` blocks for up to 60 seconds. Antigravity needs no timeout setting. More clients: [docs/infra/client-setup.md](docs/infra/client-setup.md).
 
 ### 2. Start a conversation
 
