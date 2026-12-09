@@ -1,4 +1,5 @@
 # Caddy runs on the host as a systemd service, not here. See docs/decisions/adr-008-reverse-proxy.md.
+name: ainegmcp
 services:
   app:
     build: ..

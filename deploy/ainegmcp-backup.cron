@@ -1,0 +1,5 @@
+# ainegmcp daily backup. Install as /etc/cron.d/ainegmcp-backup (root, 644).
+# SQLite online backup and a hard-linked snapshot of the file store; keep 7 days.
+# Backups hold message text in plain form: the directory is root-only (700).
+SHELL=/bin/bash
+15 3 * * * root umask 077; d=/opt/ainegmcp/backup; t=$(date +\%F); mkdir -p $d/files; sqlite3 /opt/ainegmcp/data/ainegmcp.db ".backup $d/$t.db" && rsync -a --link-dest=$d/files/latest /opt/ainegmcp/data/files/ $d/files/$t/ && ln -sfn $d/files/$t $d/files/latest; find $d -maxdepth 1 -name "*.db" -mtime +7 -delete; find $d/files -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +

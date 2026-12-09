@@ -6,4 +6,5 @@
 * [Kapanış Denemeleri](closing-experiments.md) - Kapanış protokolünü iki agent ile ayarlama planı.
 * [Kapanış Sonuçları](closing-results.md) - Kapanış denemelerinin sonuç satırları.
 * [Yerel Deneme](local-trial.md) - İki Claude Code oturumuyla localhost denemesi (Görev 13).
+* [KVM2 Denemesi](kvm2-trial.md) - Sunucuda smoke testi ve elle kalan senaryolar (Görev 14).
 * [Proje Yapısı](repo-layout.md) - Kod deposunun klasör düzeni.

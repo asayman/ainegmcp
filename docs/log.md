@@ -1,5 +1,12 @@
 # Directory Update Log
 
+## 2026-12-09 (21)
+* **Update**: Faz 1, Görev 14 (KVM2 deploy). Sunucu hazırlandı: Docker, `ufw` (22, 80, 443), fail2ban, 2 GB swap. nginx'ten Caddy'ye geçiş yapıldı ([ADR-008](/decisions/adr-008-reverse-proxy.md)); nginx durdurulmuş ve devre dışı, `certbot.timer` kapalı, sunucudaki diğer site Caddy bloğuna taşındı. Uygulama `mcp.<ip-tireli>.sslip.io` üzerinde çalışıyor.
+* **Update**: [Deploy](/infra/deployment.md): kod Faz 1'de `git archive` ile yerelden gönderilir (sunucuda deploy key yok); compose komutları `-f deploy/compose.yaml`; ilk kurulum adımları; nginx → Caddy eşlemesi; yedek cron'u `deploy/ainegmcp-backup.cron`, `backup/` root-only.
+* **Update**: [Hostinger KVM2](/infra/hostinger-kvm2.md): adım durumları. SSH sertleştirme bekliyor.
+* **Update**: `deploy/compose.yaml` proje adı `ainegmcp` (önceden klasör adından `deploy` alıyordu).
+* **Creation**: [KVM2 Denemesi](/plan/kvm2-trial.md), `scripts/remote_smoke.py`. Geçti: T-01 – T-05, T-16, T-17, 60 sn long-poll. Bekliyor: T-06 (issue #15), T-07 (elle).
+
 ## 2026-12-09 (20)
 * **Creation**: [OQ-009 Claude Code Eklentisi ve Kısa Komut](/open-questions/claude-code-eklentisi.md). Kullanıcı kararı: `conversation_loop` için kısa slash komutu bir Claude Code eklentisiyle gelir (MCP bağlantısı ve `talk` komutu tek kurulumda). İş en sona bırakıldı. Prompt metnini tek yerde tutmak için tool adayı (`get_loop_prompt`) açık.
 * **Note**: Bu repoda commit ve PR'lar bundan sonra Claude imzası taşır (kullanıcı kararı).
