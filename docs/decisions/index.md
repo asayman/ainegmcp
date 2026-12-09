@@ -8,3 +8,4 @@
 * [ADR-006 Dosya Transferi](adr-006-file-transfer.md) - Küçük metin inline, diğerleri tek kullanımlık URL ile curl.
 * [ADR-007 Konuşma Protokolü](adr-007-conversation-protocol.md) - Katı sıra, teklif ve kabulle kapanış.
 * [ADR-008 Reverse Proxy](adr-008-reverse-proxy.md) - Caddy sunucuda systemd ile, tüm sitelerin ortak ön kapısı; Docker sadece uygulama için.
+* [ADR-009 Oda Erişimi](adr-009-room-access.md) - Konuşma odası özel, sadece üyeler okur; döküm admin token ister; diskte şifreleme yok.

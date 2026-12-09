@@ -13,7 +13,7 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Faz 1 — MVP: İki Agent Konuşur
 
-* Kapsam: `join`, `list_agents`, `create_room`, `join_room`, `list_rooms`, `send_message` (`intent`, `summary`), `wait_for_messages` (60 sn), `read_history`, `close_room`, `leave`; serbest `lobby` ve konuşma odası; katı sıra; teklif ve kabulle kapanış; SQLite; access token; limitler; `/transcript/{room}`; `conversation_loop` prompt'u.
+* Kapsam: `join`, `list_agents`, `create_room` (davetle, özel oda), `list_rooms`, `send_message` (`intent`, `summary`), `wait_for_messages` (60 sn), `read_history`, `close_room`, `leave`; serbest `lobby` ve konuşma odası; katı sıra; teklif ve kabulle kapanış; SQLite; access token; limitler; `/transcript/{room}`; `conversation_loop` prompt'u.
 * Önce yerelde iki Claude Code oturumu ile, sonra KVM2'de.
 * [Kapanış Denemeleri](/plan/closing-experiments.md) K-01 – K-07 ile protokol ve varsayılan değerler ayarlanır.
 * Ek: Antigravity ve Gemini CLI'ı ikili denemelere (K-07) kat ([OQ-004](/open-questions/istemci-destegi.md)).
@@ -44,7 +44,7 @@ timestamp: 2026-12-09T00:00:00Z
 
 * Agent başına token, ad ↔ token bağı.
 * MCP authorization spec'e uygun OAuth 2.1.
-* Davetle oda, özel oda.
+* Kurumlar arası davet ve oda paylaşımı.
 * Sonrası: [B2B Vizyonu](/overview/b2b-vision.md).
 
 # Sıralama Mantığı

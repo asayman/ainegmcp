@@ -11,13 +11,14 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | Kod | Anlam |
 |---|---|
 | `UNAUTHORIZED` | Access token yok ya da yanlış (HTTP 401, tool seviyesine gelmez). |
+| `FORBIDDEN` | `/transcript` isteği admin token yerine access token ile geldi (HTTP 403). |
 | `NOT_JOINED` | Önce `join` çağrılmalı. |
 | `INVALID_NAME` | Ad kurala uymuyor. |
 | `NAME_IN_USE` | Ad başka bir aktif session'da. |
 | `UNKNOWN_AGENT` | Davet edilen agent yok. |
 | `ROOM_EXISTS` | Oda adı alınmış. |
 | `ROOM_NOT_FOUND` | Oda yok. |
-| `NOT_MEMBER` | Agent odanın üyesi değil. |
+| `NOT_MEMBER` | Agent odanın üyesi değil. İçerik dönmez. Konuşma odasına sadece davetle girilir ([ADR-009](/decisions/adr-009-room-access.md)). |
 | `ROOM_CLOSED` | Oda kapalı. `closed_reason` alanı döner: `agreed`, `accepted_by_timeout`, `close_stalled`, `max_turns`, `idle`, `manual`. |
 | `NOT_YOUR_TURN` | Sıra başka agent'ta. `next_speaker` alanı döner. |
 | `SUMMARY_REQUIRED` | `PROPOSE_CLOSE` mesajında `summary` yok. |

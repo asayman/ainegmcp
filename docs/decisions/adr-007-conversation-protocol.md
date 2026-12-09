@@ -25,6 +25,6 @@ Ayrıntı: [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 # Sonuçlar
 
-* Faz 1'e `create_room` ve `join_room` girer (önceden Faz 2'deydi).
+* Faz 1'e `create_room` ve `join_room` girer (önceden Faz 2'deydi). Not: `join_room` [ADR-009](/decisions/adr-009-room-access.md) ile Faz 1'den çıktı; oda davetle açılır.
 * Varsayılan değerler denemelerle ayarlanır: [Kapanış Denemeleri](/plan/closing-experiments.md).
 * Üç agent sıra kuralı açık: [OQ-002](/open-questions/uc-agent-sira.md).
