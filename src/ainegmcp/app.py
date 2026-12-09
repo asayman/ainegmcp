@@ -10,13 +10,18 @@ Protocol versions: agent identity is bound to the MCP session
 then falls back to the `initialize` handshake and gets an `Mcp-Session-Id`.
 See docs/decisions/adr-010-session-protocol.md.
 
-Auth (task 8), `/transcript` (task 9) and file routes (Phase 3) come later.
+Auth: `BearerAuth` checks the shared access token on every HTTP request
+except `/healthz`. It is the outermost middleware, so a request without the
+token gets 401 before any MCP handling (docs/architecture/transport.md).
+
+`/transcript` (task 9) and file routes (Phase 3) come later.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -40,6 +45,43 @@ from ainegmcp.service import Limits, Service
 MCP_PATH = "/mcp"
 PROTOCOL_HEADER = b"mcp-protocol-version"
 MAX_PROBE_BODY = 64 * 1024
+AUTH_HEADER = b"authorization"
+PUBLIC_PATHS = frozenset({"/healthz"})
+
+
+class BearerAuth:
+    """Require `Authorization: Bearer <AINEG_ACCESS_TOKEN>` on HTTP requests.
+
+    Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
+    Paths in `public_paths` need no token. Non-HTTP scopes (lifespan) pass.
+    """
+
+    def __init__(
+        self, app: ASGIApp, token: str, public_paths: frozenset[str] = PUBLIC_PATHS
+    ) -> None:
+        self.app = app
+        self.token = token.encode("utf-8")
+        self.public_paths = public_paths
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] in self.public_paths:
+            await self.app(scope, receive, send)
+            return
+        if self._authorized(scope):
+            await self.app(scope, receive, send)
+            return
+        body = {"code": "UNAUTHORIZED", "message": "Missing or invalid access token."}
+        headers = {"WWW-Authenticate": "Bearer"}
+        await JSONResponse(body, status_code=401, headers=headers)(scope, receive, send)
+
+    def _authorized(self, scope: Scope) -> bool:
+        values = [v for k, v in scope["headers"] if k == AUTH_HEADER]
+        if len(values) != 1:
+            return False
+        scheme, _, credentials = values[0].partition(b" ")
+        if scheme.lower() != b"bearer":
+            return False
+        return hmac.compare_digest(credentials.strip(), self.token)
 
 
 class HandshakeOnly:
@@ -155,5 +197,7 @@ def create_app(settings: Settings) -> Starlette:
         host=settings.host,
     )
     app.add_middleware(HandshakeOnly)
+    # Added last, so it runs first: no token, no MCP handling.
+    app.add_middleware(BearerAuth, token=settings.access_token.get_secret_value())
     app.state.runtime = runtime
     return app

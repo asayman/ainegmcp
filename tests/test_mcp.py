@@ -2,50 +2,18 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
-from pathlib import Path
 from typing import Any
 
 import httpx2
-import pytest
-import uvicorn
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from ainegmcp.app import create_app
-from ainegmcp.config import load_settings
-
-TOKEN = "t" * 64
-
-
-@pytest.fixture
-async def base_url(tmp_path: Path) -> AsyncIterator[str]:
-    settings = load_settings(
-        access_token=TOKEN,
-        public_url="http://localhost:8000",
-        db_path=tmp_path / "test.db",
-        wait_max_s=3,
-    )
-    config = uvicorn.Config(
-        create_app(settings), host="127.0.0.1", port=0, log_level="warning", lifespan="on"
-    )
-    server = uvicorn.Server(config)
-    task = asyncio.create_task(server.serve())
-    for _ in range(500):
-        if server.started:
-            break
-        await asyncio.sleep(0.01)
-    assert server.started
-    port = server.servers[0].sockets[0].getsockname()[1]
-    try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        await asyncio.wait_for(task, 10)
+AUTH = {"Authorization": f"Bearer {'t' * 64}"}  # same token as conftest.py
 
 
 async def _client(stack: AsyncExitStack, base: str, **headers: str) -> Client:
+    headers = {**AUTH, **headers}
     http = await stack.enter_async_context(httpx2.AsyncClient(headers=headers, timeout=30))
     transport = streamable_http_client(f"{base}/mcp", http_client=http)
     return await stack.enter_async_context(Client(transport, mode="auto"))
@@ -95,7 +63,11 @@ async def test_auto_mode_falls_back_to_session(base_url: str) -> None:
 
 async def test_modern_request_gets_unsupported_version(base_url: str) -> None:
     body = {"jsonrpc": "2.0", "id": 7, "method": "server/discover", "params": {}}
-    headers = {"MCP-Protocol-Version": "2026-07-28", "Accept": "application/json, text/event-stream"}
+    headers = {
+        **AUTH,
+        "MCP-Protocol-Version": "2026-07-28",
+        "Accept": "application/json, text/event-stream",
+    }
     async with httpx2.AsyncClient() as http:
         r = await http.post(f"{base_url}/mcp", json=body, headers=headers)
     assert r.status_code == 400
