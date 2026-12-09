@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-09 (15)
+* **Update**: [Kapanış Denemeleri](/plan/closing-experiments.md) (Faz 1, Görev 12). `scripts/closing_report.py` yazıldı. Ölçüm tanımları: `turns` sadece metin mesajları; saf nezaket `CONTINUE` sezgisi (kısa, soru yok, teşekkür ya da veda ifadesi); "konu bitti" nezaket olmayan son `CONTINUE` mesajıdır; `ok` hedefleri birlikte kontrol eder.
+* **Update**: [Proje Yapısı](/plan/repo-layout.md): `scripts/closing_report.py`.
+
 ## 2026-12-09 (14)
 * **Update**: Faz 1, Görev 11 (entegrasyon testi). `tests/test_integration.py`: iki sanal agent ayrı MCP session'larında `conversation_loop` prompt'unun döngüsünü aynı anda çalıştırır. Senaryolar: soru-cevap ve uzlaşmalı kapanış; düşen teklif ve sonra karşı taraftan kapanış. Döküm admin `/transcript` ile kontrol edilir (katı sıra, intent sırası, `rejected_proposals`, özet başta).
 * **Creation**: `.github/workflows/ci.yml`: her push (`main`) ve PR'da `uv sync --frozen` ve `uv run pytest`.

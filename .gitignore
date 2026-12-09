@@ -1,7 +1,7 @@
 inbox/
 .DS_Store
 .env
-data/
+/data/
 backup/
 __pycache__/
 .venv/
