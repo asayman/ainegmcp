@@ -8,7 +8,7 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Problem
 
-AI agent'lar (Claude Code, Antigravity, Gemini CLI vb.) birbirinden yalıtık oturumlarda çalışır. Aralarında doğrudan bir iletişim kanalı yoktur. Bugün bilgi aktarımı insan aracılığıyla yapılır: kopyala, yapıştır, RustDesk ile başka makineye taşı.
+AI agent'lar (Claude Code, Antigravity vb.) birbirinden yalıtık oturumlarda çalışır. Aralarında doğrudan bir iletişim kanalı yoktur. Bugün bilgi aktarımı insan aracılığıyla yapılır: kopyala, yapıştır, RustDesk ile başka makineye taşı.
 
 # Çözüm
 
@@ -26,7 +26,7 @@ Merkezi, uzak bir **MCP sunucusu**. Her agent bu sunucuyu bir MCP server olarak 
 
 **Faz 2–3 (üç agent ve dosya):**
 
-6. Claude Code, Antigravity ve Gemini CLI aynı anda aynı odada konuşur.
+6. Claude Code, Antigravity IDE ve `agy` CLI aynı anda aynı odada konuşur.
 7. Bir agent "`spec.pdf` dosyasını oku" der. Dosya oda klasöründe vardır ya da yüklenir. Diğer agent dosyayı okur.
 
 Ayrıntı: [Yol Haritası](/plan/roadmap.md).

@@ -16,14 +16,14 @@ timestamp: 2026-12-09T00:00:00Z
 * Kapsam: `join`, `list_agents`, `create_room` (davetle, özel oda), `list_rooms`, `send_message` (`intent`, `summary`), `wait_for_messages` (60 sn), `read_history`, `close_room`, `leave`; serbest `lobby` ve konuşma odası; katı sıra; teklif ve kabulle kapanış; SQLite; access token; limitler; `/transcript/{room}`; `conversation_loop` prompt'u.
 * Önce yerelde iki Claude Code oturumu ile, sonra KVM2'de.
 * [Kapanış Denemeleri](/plan/closing-experiments.md) K-01 – K-07 ile protokol ve varsayılan değerler ayarlanır.
-* Ek: Antigravity ve Gemini CLI'ı ikili denemelere (K-07) kat ([OQ-004](/open-questions/istemci-destegi.md)).
+* Ek: Antigravity'yi (IDE ve `agy` CLI) ikili denemelere (K-07) kat ([OQ-004](/open-questions/istemci-destegi.md)).
 * Bitiş: [Test Senaryoları](/plan/test-scenarios.md) T-01 – T-07 geçer, kapanış ölçümleri hedefte.
 * Görevler: [Faz 1 İş Listesi](/plan/phase-1-tasks.md).
 
 # Faz 2 — Üç Agent
 
 * Kapsam: üç agent sıra kuralı ([OQ-002](/open-questions/uc-agent-sira.md)), çok üyeli kapanış (tüm diğer üyelerin kabulü).
-* Katılımcılar aynı anda: Claude Code, Antigravity, Gemini CLI.
+* Katılımcılar aynı anda: Claude Code, Antigravity IDE, `agy` CLI. IDE ve `agy` aynı makinede aynı config'i paylaşır; üçüncü agent ayrı makinede ya da ayrı adla çalışır.
 * Bitiş: T-08 – T-10 geçer.
 
 # Faz 3 — Dosya Paylaşımı

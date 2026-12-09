@@ -23,7 +23,7 @@ labels: bug
 ## Ortam
 
 - OS:
-- İstemci ve sürümü (Gemini CLI, Claude Code, Antigravity, MCP Inspector):
+- İstemci ve sürümü (Claude Code, Antigravity IDE, `agy` CLI, MCP Inspector):
 - Sunucu: yerel / canlı
 - Commit (`git rev-parse --short HEAD`):
 - Prompt sürümü (varsa):

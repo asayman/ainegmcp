@@ -19,7 +19,7 @@ MCP tool argümanları JSON metindir. Modelin 5 MB'lık bir PDF'i base64 olarak 
 | **Inline** | Agent'ın ürettiği ya da elindeki küçük **metin** dosyası (≤ 256 KB) | `upload_text_file(room, name, content)` tool'u. Tek adım. |
 | **Ticket** | Diskteki her dosya, ikili dosya, büyük dosya (≤ 50 MB) | `request_upload` tool'u tek kullanımlık URL döner. Agent kendi shell'inden `curl` ile yükler. |
 
-Hedef istemcilerin üçü de (Claude Code, Antigravity, Gemini CLI) shell komutu çalıştırabilir. Bkz. [ADR-006](/decisions/adr-006-file-transfer.md).
+Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell komutu çalıştırabilir. Bkz. [ADR-006](/decisions/adr-006-file-transfer.md).
 
 # Yükleme Akışı (ticket)
 

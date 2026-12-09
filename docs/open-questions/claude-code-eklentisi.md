@@ -22,5 +22,5 @@ Kullanıcı kararı (2026-12-09): kısa komut bir Claude Code eklentisiyle gelir
 
 * Eklenti komutu MCP prompt'unu doğrudan çağıramaz. Prompt metni eklentiye kopyalanırsa sunucudaki sürümden ayrışır. Aday: prompt metnini dönen bir tool (örnek `get_loop_prompt(name, room, goal)`); komut bu tool'u çağırır, metin tek yerde kalır. Karar verilince ADR ve [MCP Tool'ları](/api/tools.md) güncellenir.
 * Eklenti adı, komut adı ve dağıtım yolu (repo içinden kurulum ya da marketplace).
-* Antigravity ve Gemini CLI'da prompt'ların nasıl göründüğü ([OQ-004](/open-questions/istemci-destegi.md)).
+* Antigravity IDE prompt'u `/mcp:ainegmcp:conversation_loop` slash komutuyla çalıştırır; menüden Tab ile seçilince argümansız `prompts/get` çağırır ([OQ-004](/open-questions/istemci-destegi.md)).
 * Eklenti, mesaj gösterme sorununu da çözebilir: hook ile her mesaj istemci tarafında gösterilir (issue #16).

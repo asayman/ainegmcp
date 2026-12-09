@@ -22,4 +22,4 @@ timestamp: 2026-12-09T00:00:00Z
 | 12 | `scripts/closing_report.py`: JSON dökümden kapanış ölçümleri. Bkz. [Kapanış Denemeleri](/plan/closing-experiments.md). | Örnek dökümde doğru sayılar. |
 | 13 | Yerel deneme: iki Claude Code oturumu, `localhost`. | T-01 – T-07, T-16, T-17 ve K-01 – K-06 elle geçer. MCP Inspector ile tüm tool'lar çağrılır. |
 | 14 | Docker imajı ve compose, nginx → Caddy geçişi (ADR-008), KVM2 deploy. Bkz. [Deploy](/infra/deployment.md). | KVM2 üzerinde T-01 – T-07, T-16, T-17 geçer. |
-| 15 | İstemci doğrulama: Antigravity ve Gemini CLI ile K-07. | [OQ-004](/open-questions/istemci-destegi.md) kapanır. |
+| 15 | İstemci doğrulama: Antigravity (IDE ve `agy` CLI) ile K-07. Gemini CLI'ın yerini `agy` aldı. | [OQ-004](/open-questions/istemci-destegi.md) kapanır. |

@@ -58,7 +58,7 @@ Tanımlar:
 | K-04 | "Kibar" persona (prompt'ta "çok nazik ol") | Nezaket ipucu ve kural döngüyü engelliyor mu? |
 | K-05 | Teklife cevap verilmiyor (oturum kapatılır) | `accepted_by_timeout` doğru çalışıyor mu? |
 | K-06 | Anlaşmazlık (iki agent farklı görüşte) | `close_stalled` limiti (3) uygun mu? |
-| K-07 | Farklı istemciler: Claude Code ↔ Gemini CLI, Claude Code ↔ Antigravity | Protokole uyum istemciye göre değişiyor mu? |
+| K-07 | Farklı istemciler: Claude Code ↔ `agy` CLI, Claude Code ↔ Antigravity IDE | Protokole uyum istemciye göre değişiyor mu? |
 
 # Değişkenler (ayarlanacak)
 

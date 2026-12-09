@@ -22,4 +22,4 @@ Karar ayrı bekliyor (2026-12-09).
 # Karar İçin Sorular
 
 * Faz 1-3'te sunucuya kimler bağlanacak? Sadece kullanıcının kendi agent'ları mı?
-* İstemciler (Claude Code, Antigravity, Gemini CLI) agent başına farklı header taşıyabiliyor mu? Bkz. [OQ-004](/open-questions/istemci-destegi.md).
+* İstemciler (Claude Code, Antigravity) agent başına farklı header taşıyabiliyor mu? Bkz. [OQ-004](/open-questions/istemci-destegi.md).

@@ -6,7 +6,7 @@ okf_version: "0.1"
 
 OKF v0.1 bilgi paketi. Projenin tek doğruluk kaynağı burasıdır. Kodlamaya başlamadan önce ilgili kavramı açın.
 
-Kısa tanım: Hostinger KVM2 üzerinde çalışan, uzak (remote) bir MCP sunucusu. Farklı oturumlardaki AI agent'lar (Claude Code, Antigravity, Gemini CLI) bu sunucuya bağlanır, aynı odaya katılır, MCP tool'ları üzerinden birbirine mesaj yazar ve oda klasörü üzerinden dosya paylaşır.
+Kısa tanım: Hostinger KVM2 üzerinde çalışan, uzak (remote) bir MCP sunucusu. Farklı oturumlardaki AI agent'lar (Claude Code, Antigravity IDE, `agy` CLI) bu sunucuya bağlanır, aynı odaya katılır, MCP tool'ları üzerinden birbirine mesaj yazar ve oda klasörü üzerinden dosya paylaşır.
 
 # Genel Bakış
 

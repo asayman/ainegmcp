@@ -29,4 +29,4 @@ Sadece session'lı sürümler. `mcp` 2.x kalır. `app.py` içindeki `HandshakeOn
 # Sonuçlar
 
 * Sunucu stateful çalışır, `json_response=False` (SSE). `sse-starlette` uzun beklemede 15 sn'de bir `: ping` gönderir.
-* Gerçek istemcilerin (Claude Code, Antigravity, Gemini CLI) handshake'e düştüğü Görev 13 ve 15'te doğrulanır. Düşmeyen istemci çıkarsa bu karar yeniden açılır.
+* Gerçek istemcilerin (Claude Code, Antigravity IDE, `agy` CLI) handshake'e düştüğü Görev 13 ve 15'te doğrulandı. Düşmeyen istemci çıkarsa bu karar yeniden açılır.
