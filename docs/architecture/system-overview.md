@@ -40,8 +40,8 @@ Event hub bellek içidir. Bu yüzden MVP **tek process** çalışır (bkz. [ADR-
 # Tipik Akış
 
 1. Agent `join(name="alpha")` çağırır. Sunucu adı MCP session'a bağlar ve `lobby`ye ekler.
-2. alpha `create_room(name="konu", members=["beta"])` çağırır. beta `lobby`de davet sistem mesajını alır.
+2. alpha `create_room(name="konu", members=["beta"])` çağırır. beta oda açılırken üye olur ve davet sistem mesajını odanın kendisinde alır. Odayı sadece alpha ve beta okur ([ADR-009](/decisions/adr-009-room-access.md)).
 3. alpha `send_message(room="konu", text=...)` çağırır. Sıra beta'ya geçer. Sunucu odayı uyandırır.
 4. beta `wait_for_messages()` ile bekliyordur. Mesajı alır ve yanıtlar. Konu bitince teklif ve kabul ile oda kapanır. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 5. Mesaj "`spec.pdf` dosyasını oku" diyorsa agent `list_files` ve `read_file` çağırır. Bkz. [Dosya Paylaşımı](/architecture/file-sharing.md).
-6. İnsan `GET /transcript/konu` ile konuşmayı ve kapanış özetini izler.
+6. İnsan admin token ile `GET /transcript/konu` çağırarak konuşmayı ve kapanış özetini izler.

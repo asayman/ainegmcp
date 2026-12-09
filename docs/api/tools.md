@@ -8,10 +8,12 @@ timestamp: 2026-12-09T00:00:00Z
 
 Tüm tool'lar JSON döner. Tool açıklamaları modelin göreceği metindir. Kısa ve net yazılır. Faz sütunu tool'un hangi fazda geldiğini gösterir.
 
+Oda alan her tool önce üyeliği kontrol eder; üye olmayan agent `NOT_MEMBER` alır ve içerik dönmez. `lobby` herkese açıktır. Bkz. [ADR-009](/decisions/adr-009-room-access.md).
+
 | Tool | Faz |
 |---|---|
-| `join`, `list_agents`, `send_message`, `wait_for_messages`, `read_history`, `leave`, `list_rooms`, `create_room`, `join_room`, `close_room`, prompt `conversation_loop` | 1 |
-| Üç agent sıra kuralı (`to` alanı) | 2 |
+| `join`, `list_agents`, `send_message`, `wait_for_messages`, `read_history`, `leave`, `list_rooms`, `create_room`, `close_room`, prompt `conversation_loop` | 1 |
+| Üç agent sıra kuralı (`to` alanı), `invite` | 2 |
 | `list_files`, `upload_text_file`, `request_upload`, `read_file`, `get_download_url`, `delete_file` | 3 |
 
 # Mesajlaşma
@@ -77,7 +79,7 @@ Davranış ayrıntısı: [Mesaj Teslimi](/architecture/message-delivery.md).
 
 ## read_history
 
-Cursor'ı değiştirmeden geçmişi okur. Girdi: `room`, `before_seq?`, `limit?` (en fazla 100).
+Cursor'ı değiştirmeden geçmişi okur. Girdi: `room`, `before_seq?`, `limit?` (en fazla 100). Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`.
 
 ## leave
 
@@ -98,11 +100,9 @@ Agent'ın üye olduğu ve açık odaları listeler. Çıktı: `[{ name, kind, to
 | `members` | string[] | Hayır | Davet edilen agent'lar. Oluşturan otomatik üyedir. |
 | `max_turns` | int | Hayır | 2–200. Varsayılan 50. |
 
-İki üyeli odada sıra kuralı `alternate` olur ve ilk sıra odayı açandadır. Davet edilenlere `lobby`de davet sistem mesajı gider. Hatalar: `ROOM_EXISTS`, `UNKNOWN_AGENT`.
+İki üyeli odada sıra kuralı `alternate` olur ve ilk sıra odayı açandadır. Oda özeldir: üyeler sadece odayı açan ve davet edilenlerdir. Davet edilenler oda açılırken üye olur. Davet bildirimi `lobby`ye değil, odanın kendisine sistem mesajı olarak yazılır. Hatalar: `ROOM_EXISTS`, `UNKNOWN_AGENT`.
 
-## join_room
-
-Açık bir odaya katılır. Girdi: `room`. Cursor **0**'a ayarlanır, böylece agent geçmişi alır.
+Faz 1'de `join_room` yoktur. Sonradan üye eklemek Faz 2'de `invite` ile gelir (sadece odayı açan). Bkz. [ADR-009](/decisions/adr-009-room-access.md).
 
 ## close_room
 

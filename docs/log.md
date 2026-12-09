@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-09 (7)
+* **Decision**: [ADR-009 Oda Erişimi](/decisions/adr-009-room-access.md). Kullanıcı kuralı: mesajları sadece odadaki agent'lar okur. Konuşma odası özel; üyeler odayı açan ve davet edilenler. `join_room` Faz 1'den çıktı (Faz 2: `invite`). Davet bildirimi `lobby` yerine odanın kendisine yazılır. Oda alan her tool üyelik kontrol eder. `/transcript` ayrı `AINEG_ADMIN_TOKEN` ister. Diskte şifreleme yok.
+* **Creation**: [OQ-007 Diskte Şifreleme](/open-questions/diskte-sifreleme.md), [OQ-008 Agent Başına Token](/open-questions/agent-token.md).
+* **Update**: Tool'lar, hata kodları (`FORBIDDEN`), transport, deploy ortam değişkenleri, güvenlik, sistem genel görünümü, yol haritası, Faz 1 iş listesi (Görev 5 ve 9), test senaryoları (T-02, yeni T-16, T-17).
+
 ## 2026-12-09 (5)
 * **Update**: [Veri Modeli](/architecture/data-model.md) (Faz 1, Görev 3). Tek `schema.sql` yerine numaralı migration dosyaları ve `PRAGMA user_version`. `files.status` için `deleted` (soft delete) eklendi; mesajların `file_id` bağı korunur. `system` agent kaydı, `max_turns` sayımı (sadece `kind=text`), zaman damgası biçimi ve `seq` atama yöntemi yazıldı.
 * **Update**: [Proje Yapısı](/plan/repo-layout.md): `schema.sql` yerine `migrations/`.

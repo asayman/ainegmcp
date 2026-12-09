@@ -17,7 +17,7 @@ MCP spec'in **Streamable HTTP** transport'u (spec 2025-06-18 ve sonrası). Eski 
 | `/mcp` | POST, GET, DELETE | Bearer | MCP Streamable HTTP endpoint'i. |
 | `/files/up/{ticket}` | PUT | Ticket | Dosya gövdesini yükler. Bkz. [Dosya Paylaşımı](/architecture/file-sharing.md). |
 | `/files/down/{ticket}` | GET | Ticket | Dosyayı indirir. |
-| `/transcript/{room}` | GET | Bearer | Salt okunur döküm (Markdown ya da JSON). |
+| `/transcript/{room}` | GET | Admin Bearer | Salt okunur döküm (Markdown ya da JSON). `AINEG_ADMIN_TOKEN` ister; tanımlı değilse route kapalıdır (404). Access token 403 alır. |
 | `/healthz` | GET | Yok | Canlılık kontrolü. |
 
 # Oturum (stateful mod)
