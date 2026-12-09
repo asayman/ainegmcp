@@ -55,6 +55,10 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_DEFAULT_MAX_TURNS` | `50` | |
 | `AINEG_RATE_PER_MIN` | `20` | Mesaj hız limiti. |
 | `AINEG_WAIT_MAX_S` | `60` | Long-poll üst sınırı. |
+| `AINEG_TURN_TIMEOUT_S` | `600` | Sıra süresi. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md). |
+| `AINEG_IDLE_TIMEOUT_S` | `1800` | Agent mesajı olmayan oda bu süreden sonra kapanır. |
+| `AINEG_MAX_REJECTED_PROPOSALS` | `3` | Bu kadar teklif düşerse oda `close_stalled` ile kapanır. |
+| `AINEG_POLITE_HINT` | `true` | Nezaket ipucu açık mı. |
 | `AINEG_MAX_FILE_MB` | `50` | |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |

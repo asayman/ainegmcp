@@ -28,8 +28,24 @@ def test_defaults_match_deployment_doc(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (s.default_max_turns, s.rate_per_min, s.wait_max_s) == (50, 20, 60)
     assert (s.max_file_mb, s.room_quota_mb, s.total_quota_gb) == (50, 1024, 20)
     assert (s.ticket_ttl_s, s.file_ttl_days) == (600, 0)
+    assert (s.turn_timeout_s, s.idle_timeout_s, s.max_rejected_proposals) == (600, 1800, 3)
+    assert s.polite_hint is True
     assert s.log_level == "info"
     assert (s.host, s.port) == ("127.0.0.1", 8000)
+
+
+def test_protocol_settings_reach_service_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ainegmcp.service import Limits
+
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_TURN_TIMEOUT_S", "120")
+    monkeypatch.setenv("AINEG_IDLE_TIMEOUT_S", "900")
+    monkeypatch.setenv("AINEG_MAX_REJECTED_PROPOSALS", "2")
+    monkeypatch.setenv("AINEG_POLITE_HINT", "false")
+    p = Limits.from_settings(load_settings()).protocol
+    assert (p.turn_timeout_s, p.idle_timeout_s, p.max_rejected_proposals) == (120, 900, 2)
+    assert p.polite_hint is False
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:

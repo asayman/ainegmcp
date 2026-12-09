@@ -8,15 +8,18 @@ session has no name. The MCP layer (task 7) only translates arguments and
 Room access (ADR-009): every method that takes a room checks membership before
 it reads anything, and returns `NOT_MEMBER` without content otherwise.
 
-The conversation protocol (turn order, intent state machine, timeouts,
-rejected proposal limit, politeness hint) is task 6. This module stores the
-`intent` and `summary` fields and enforces only the checks that need no state
-machine: `LOBBY_NO_CLOSE`, `SUMMARY_REQUIRED` and closed rooms.
+Conversation protocol (task 6): the rules live in protocol.py. This module
+loads the room state, calls them and writes the result in one transaction.
+Timeouts are applied in two ways: lazily, in a short transaction before each
+room tool reads the room (`_settle`), and by `sweep()`, which the app runs
+every few seconds (`run_sweeper`) so a waiting agent wakes on time and a room
+nobody touches still closes.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import re
 import time
@@ -26,14 +29,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ainegmcp import db
+from ainegmcp import db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
+from ainegmcp.errors import ServiceError
 from ainegmcp.hub import Hub
+from ainegmcp.protocol import INTENTS, ProtocolSettings
+
+__all__ = ["LOBBY", "Limits", "Service", "ServiceError", "invite_channel"]
+
+log = logging.getLogger(__name__)
 
 LOBBY = "lobby"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
-INTENTS = frozenset({"CONTINUE", "PROPOSE_CLOSE", "ACCEPT_CLOSE"})
 
 MAX_TEXT_BYTES = 16 * 1024
 MAX_SUMMARY_BYTES = 8 * 1024
@@ -45,6 +53,7 @@ HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
 NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_seen
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
+SWEEP_INTERVAL_S = 5.0
 
 
 def invite_channel(agent: str) -> str:
@@ -55,24 +64,12 @@ def invite_channel(agent: str) -> str:
     return f"@{agent}"
 
 
-class ServiceError(Exception):
-    """A tool error with a code from docs/api/errors.md."""
-
-    def __init__(self, code: str, message: str, **extra: Any) -> None:
-        super().__init__(f"{code}: {message}")
-        self.code = code
-        self.message = message
-        self.extra = extra
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"code": self.code, "message": self.message, **self.extra}
-
-
 @dataclass(frozen=True, slots=True)
 class Limits:
     default_max_turns: int = 50
     rate_per_min: int = 20
     wait_max_s: int = 60
+    protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Limits:
@@ -80,6 +77,12 @@ class Limits:
             default_max_turns=settings.default_max_turns,
             rate_per_min=settings.rate_per_min,
             wait_max_s=settings.wait_max_s,
+            protocol=ProtocolSettings(
+                turn_timeout_s=settings.turn_timeout_s,
+                idle_timeout_s=settings.idle_timeout_s,
+                max_rejected_proposals=settings.max_rejected_proposals,
+                polite_hint=settings.polite_hint,
+            ),
         )
 
 
@@ -187,6 +190,82 @@ class Service:
         return found
 
     @staticmethod
+    async def _proposal(c: Conn, room: db.Room) -> db.Message | None:
+        if room.open_proposal_seq is None:
+            return None
+        return await db.get_message(c, room.name, room.open_proposal_seq)
+
+    async def _apply(self, c: Conn, room: db.Room, t: protocol.Transition) -> db.Room:
+        updated = await db.update_room(c, room.name, **t.fields)
+        if t.notice:
+            await db.append_message(
+                c, room.name, sender=db.SYSTEM_AGENT, kind="system", text=t.notice
+            )
+        return updated
+
+    async def _settle_rooms(self, c: Conn, rooms: list[db.Room]) -> list[str]:
+        """Apply every due timeout to the rooms. Returns the names that changed."""
+        changed = []
+        now = datetime.now(UTC)
+        for room in rooms:
+            members = [m.agent for m in await db.list_members(c, room.name)]
+            for _ in range(3):  # a turn pass can be followed by an idle close
+                t = protocol.due_event(
+                    room,
+                    now=now,
+                    last_activity=await db.last_activity_at(c, room.name),
+                    turns=await db.count_turns(c, room.name),
+                    members=members,
+                    proposal=await self._proposal(c, room),
+                    settings=self.limits.protocol,
+                    stamp=db.utcnow(),
+                )
+                if t is None:
+                    break
+                room = await self._apply(c, room, t)
+                if room.name not in changed:
+                    changed.append(room.name)
+        return changed
+
+    async def _settle(self, session_id: str, room: str | None) -> None:
+        """Apply due timeouts before a tool reads a room (or all rooms of the agent).
+
+        Runs in its own transaction: an error raised later by the tool rolls
+        back only the tool's own transaction, not the timeout.
+        """
+        async with self.db.transaction() as c:
+            agent = await db.get_agent_by_session(c, session_id)
+            if agent is None:
+                return
+            if room is None:
+                rooms = await db.list_rooms_for_agent(c, agent.name)
+            else:
+                found = await db.get_room(c, room)
+                if found is None or await db.get_member(c, room, agent.name) is None:
+                    return
+                rooms = [found]
+            changed = await self._settle_rooms(c, [r for r in rooms if r.status == "open"])
+        for name in changed:
+            await self.hub.notify(name)
+
+    async def sweep(self) -> list[str]:
+        """Apply due timeouts to every open room. Returns the names that changed."""
+        async with self.db.transaction() as c:
+            changed = await self._settle_rooms(c, await db.list_rooms(c, status="open"))
+        for name in changed:
+            await self.hub.notify(name)
+        return changed
+
+    async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
+        """Call `sweep()` forever. The app starts it as a task and cancels it on exit."""
+        while True:
+            try:
+                await self.sweep()
+            except Exception:  # keep sweeping; one bad round must not stop timeouts
+                log.exception("sweep failed")
+            await asyncio.sleep(interval_s)
+
+    @staticmethod
     def _your_turn(room: db.Room, agent: str) -> bool:
         if room.status != "open":
             return False
@@ -194,10 +273,10 @@ class Service:
 
     async def _room_state(self, c: Conn, room: db.Room, agent: str) -> dict[str, Any]:
         proposal = None
-        if room.open_proposal_seq is not None:
-            msg = await db.get_message(c, room.name, room.open_proposal_seq)
-            if msg is not None:
-                proposal = {"seq": msg.seq, "sender": msg.sender, "summary": msg.summary}
+        msg = await self._proposal(c, room)
+        if msg is not None:
+            proposal = {"seq": msg.seq, "sender": msg.sender, "summary": msg.summary}
+        recent = await db.recent_text_messages(c, room.name, self.limits.protocol.hint_streak)
         return {
             "status": room.status,
             "closed_reason": room.closed_reason,
@@ -205,7 +284,8 @@ class Service:
             "turns": await db.count_turns(c, room.name),
             "max_turns": None if room.kind == "lobby" else room.max_turns,
             "close_proposal": proposal,
-            "hint": None,  # politeness hint, task 6
+            "summary": room.summary,
+            "hint": protocol.hint(room, recent, self.limits.protocol),
         }
 
     async def _room_info(self, c: Conn, room: db.Room, agent: str) -> dict[str, Any]:
@@ -291,6 +371,7 @@ class Service:
     # --- rooms --------------------------------------------------------------
 
     async def list_rooms(self, session_id: str) -> list[dict[str, Any]]:
+        await self._settle(session_id, None)
         async with self.db.transaction() as c:
             agent = await self._current(c, session_id)
             rooms = await db.list_rooms_for_agent(c, agent.name)
@@ -360,6 +441,7 @@ class Service:
         return info
 
     async def close_room(self, session_id: str, room: str) -> dict[str, Any]:
+        await self._settle(session_id, room)
         async with self.db.transaction() as c:
             agent = await self._current(c, session_id)
             found = await self._member_room(c, room, agent.name)
@@ -415,6 +497,7 @@ class Service:
         if summary is not None and len(summary.encode("utf-8")) > MAX_SUMMARY_BYTES:
             raise ServiceError("TOO_LARGE", "summary is over 8 KB.", limit=MAX_SUMMARY_BYTES)
 
+        await self._settle(session_id, room)
         async with self.db.transaction() as c:
             agent = await self._current(c, session_id)
             found = await self._member_room(c, room, agent.name)
@@ -428,6 +511,8 @@ class Service:
                 raise ServiceError("SUMMARY_REQUIRED", "PROPOSE_CLOSE needs a summary.")
             if intent != "PROPOSE_CLOSE" and summary is not None:
                 raise ServiceError("INVALID_ARGUMENT", "summary is only for PROPOSE_CLOSE.")
+            proposal = await self._proposal(c, found)
+            protocol.check_send(found, agent.name, intent, proposal)
             if reply_to is not None and await db.get_message(c, room, reply_to) is None:
                 raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
             retry = self._rate.retry_after(agent.name)
@@ -445,13 +530,27 @@ class Service:
                 summary=summary,
                 reply_to=reply_to,
             )
-            # Own messages are never returned by wait; keep the cursor past them.
-            await db.advance_cursor(c, room, agent.name, msg.seq)
             turns = await db.count_turns(c, room)
+            t = protocol.after_send(
+                found,
+                sender=agent.name,
+                intent=intent,
+                seq=msg.seq,
+                turns=turns,
+                members=[m.agent for m in await db.list_members(c, room)],
+                proposal=proposal,
+                settings=self.limits.protocol,
+                now=msg.created_at,
+            )
+            if t is not None:
+                found = await self._apply(c, found, t)
+            # The cursor does not move here: wait and unread counts skip own
+            # messages anyway, and moving it would hide unread messages from
+            # the other agent that came before this one.
 
         self._rate.record(agent.name)
         await self.hub.notify(room)
-        return {
+        out: dict[str, Any] = {
             "room": room,
             "seq": msg.seq,
             "turns": turns,
@@ -459,6 +558,10 @@ class Service:
             "room_status": found.status,
             "next_speaker": found.turn_holder,
         }
+        if found.status != "open":
+            out["closed_reason"] = found.closed_reason
+            out["summary"] = found.summary
+        return out
 
     async def read_history(
         self,
@@ -469,6 +572,7 @@ class Service:
         limit: int | None = None,
     ) -> dict[str, Any]:
         limit = _clamp(limit, HISTORY_LIMIT_DEFAULT, 1, HISTORY_LIMIT_MAX)
+        await self._settle(session_id, room)
         async with self.db.transaction() as c:
             agent = await self._current(c, session_id)
             await self._member_room(c, room, agent.name)
@@ -498,6 +602,7 @@ class Service:
 
         try:
             while True:
+                await self._settle(session_id, room)
                 async with self.db.transaction() as c:
                     agent = await self._current(c, session_id)
                     if name is None:

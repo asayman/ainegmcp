@@ -341,7 +341,7 @@ async def test_waiting_member_gets_message_fast(svc: Service) -> None:
     sent = await svc.send_message("s-a", room="konu", text="first question")
     assert sent == {
         "room": "konu", "seq": 2, "turns": 1, "max_turns": 50,
-        "room_status": "open", "next_speaker": "alpha",  # turn passing is task 6
+        "room_status": "open", "next_speaker": "beta",
     }
     got = await asyncio.wait_for(waiter, 1)
     assert [m["text"] for m in got["messages"]] == ["first question"]
@@ -366,13 +366,14 @@ async def test_wait_limit_spans_rooms(svc: Service, clock: FakeClock) -> None:
     for i in range(3):
         await svc.send_message("s-a", room="konu", text=f"k{i}")
         await svc.send_message("s-a", text=f"l{i}")
+        await svc.send_message("s-b", room="konu", text=f"r{i}")  # strict turns
         clock.now += 30  # stay under the test rate limit
     await svc.wait_for_messages("s-b", room=LOBBY, timeout_s=0)
     got = await svc.wait_for_messages("s-b", limit=2, timeout_s=0)
     assert len(got["messages"]) == 2
     rest = await svc.wait_for_messages("s-b", limit=50, timeout_s=0)
     seen = [m["seq"] for m in got["messages"] + rest["messages"] if m["room"] == "konu"]
-    assert seen == [1, 2, 3, 4]  # nothing skipped, nothing repeated
+    assert seen == [1, 2, 4, 6]  # nothing skipped, nothing repeated (3, 5 are beta's)
 
 
 async def test_wait_times_out(svc: Service) -> None:
@@ -442,7 +443,7 @@ async def test_failed_send_does_not_use_rate(svc: Service) -> None:
 async def test_read_history_pages_and_keeps_cursor(svc: Service) -> None:
     await _pair(svc)
     for i in range(5):
-        await svc.send_message("s-a", room="konu", text=f"m{i}")
+        await svc.send_message("s-a" if i % 2 == 0 else "s-b", room="konu", text=f"m{i}")
     page = await svc.read_history("s-b", "konu", limit=2)
     assert [m["seq"] for m in page["messages"]] == [5, 6]
     older = await svc.read_history("s-b", "konu", before_seq=5, limit=100)
@@ -450,4 +451,4 @@ async def test_read_history_pages_and_keeps_cursor(svc: Service) -> None:
     assert len((await svc.read_history("s-b", "konu", limit=1000))["messages"]) == 6
     # History does not mark anything read.
     got = await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
-    assert len(got["messages"]) == 6
+    assert [m["seq"] for m in got["messages"]] == [1, 2, 4, 6]  # own messages excluded

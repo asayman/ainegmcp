@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-09 (9)
+* **Update**: Faz 1, Görev 6 (konuşma protokolü). [Konuşma Protokolü](/architecture/conversation-protocol.md): karşı teklif ilk teklifi düşürür ve reddedilen teklif sayılır; `idle_timeout` sistem mesajlarını saymaz; `send_message` kontrol sırası; zaman aşımları hem tool çağrısında hem arka plan sweeper'ında uygulanır; nezaket ipucu metni İngilizce (diğer sunucu metinleri gibi).
+* **Update**: [Tool'lar](/api/tools.md): `send_message` kapanışta `closed_reason` ve `summary` döner; `wait_for_messages` oda durumunda `closed_reason` ve `summary` alanları.
+* **Update**: [Deploy](/infra/deployment.md): `AINEG_TURN_TIMEOUT_S`, `AINEG_IDLE_TIMEOUT_S`, `AINEG_MAX_REJECTED_PROPOSALS`, `AINEG_POLITE_HINT`.
+* **Fix**: `send_message` gönderenin cursor'ını artık ilerletmez. Kendi mesajları zaten okunmamış sayılmaz; ilerletmek karşı tarafın okunmamış mesajlarını gizliyordu.
+
 ## 2026-12-09 (8)
 * **Update**: Faz 1, Görev 5 (servis katmanı). [Tool'lar](/api/tools.md): Faz 1'de `create_room` tam bir davetli ister (iki üyeli oda, üç agent Faz 2); ilk `join`da `lobby` cursor'ı son `seq`'e konur ve `lobby`ye "katıldı" sistem mesajı yazılır; `close_room` girdi, çıktı ve hataları yazıldı.
 * **Update**: [Hata Kodları](/api/errors.md): `INVALID_ARGUMENT` ve `NOT_ROOM_OWNER` eklendi.
