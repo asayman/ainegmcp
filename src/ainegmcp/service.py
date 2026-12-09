@@ -1,0 +1,556 @@
+"""Service layer: messaging and room rules on top of db.py and hub.py.
+
+Every public method takes the caller's MCP `session_id`. The service maps it to
+the agent name (docs/architecture/identity.md) and raises `NOT_JOINED` when the
+session has no name. The MCP layer (task 7) only translates arguments and
+`ServiceError` into tool results.
+
+Room access (ADR-009): every method that takes a room checks membership before
+it reads anything, and returns `NOT_MEMBER` without content otherwise.
+
+The conversation protocol (turn order, intent state machine, timeouts,
+rejected proposal limit, politeness hint) is task 6. This module stores the
+`intent` and `summary` fields and enforces only the checks that need no state
+machine: `LOBBY_NO_CLOSE`, `SUMMARY_REQUIRED` and closed rooms.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import re
+import time
+from collections import Counter, deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from ainegmcp import db
+from ainegmcp.config import Settings
+from ainegmcp.db import Conn, Database
+from ainegmcp.hub import Hub
+
+LOBBY = "lobby"
+NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+INTENTS = frozenset({"CONTINUE", "PROPOSE_CLOSE", "ACCEPT_CLOSE"})
+
+MAX_TEXT_BYTES = 16 * 1024
+MAX_SUMMARY_BYTES = 8 * 1024
+MAX_ABOUT_CHARS = 280
+MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
+WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
+HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
+
+NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_seen
+ONLINE_S = 60  # list_agents reports `online` within this window
+RATE_WINDOW_S = 60.0
+
+
+def invite_channel(agent: str) -> str:
+    """Hub key that wakes an agent when it is invited to a new room.
+
+    `@` never appears in a room name (NAME_RE), so keys cannot collide.
+    """
+    return f"@{agent}"
+
+
+class ServiceError(Exception):
+    """A tool error with a code from docs/api/errors.md."""
+
+    def __init__(self, code: str, message: str, **extra: Any) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+        self.extra = extra
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"code": self.code, "message": self.message, **self.extra}
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    default_max_turns: int = 50
+    rate_per_min: int = 20
+    wait_max_s: int = 60
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Limits:
+        return cls(
+            default_max_turns=settings.default_max_turns,
+            rate_per_min=settings.rate_per_min,
+            wait_max_s=settings.wait_max_s,
+        )
+
+
+class RateLimiter:
+    """Sliding one-minute window per agent, in memory (one process, ADR-003)."""
+
+    def __init__(self, per_min: int, clock: Callable[[], float] = time.monotonic) -> None:
+        self._per_min = per_min
+        self._clock = clock
+        self._hits: dict[str, deque[float]] = {}
+
+    def retry_after(self, key: str) -> int | None:
+        """Seconds to wait before the next hit is allowed, or None if allowed now."""
+        hits = self._prune(key)
+        if len(hits) < self._per_min:
+            return None
+        return max(1, math.ceil(RATE_WINDOW_S - (self._clock() - hits[0])))
+
+    def record(self, key: str) -> None:
+        self._prune(key).append(self._clock())
+
+    def _prune(self, key: str) -> deque[float]:
+        hits = self._hits.setdefault(key, deque())
+        cutoff = self._clock() - RATE_WINDOW_S
+        while hits and hits[0] <= cutoff:
+            hits.popleft()
+        return hits
+
+
+def _age_s(timestamp: str) -> float:
+    then = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
+    return (datetime.now(UTC) - then).total_seconds()
+
+
+def _clamp(value: int | None, default: int, low: int, high: int) -> int:
+    if value is None:
+        return default
+    return max(low, min(high, int(value)))
+
+
+def _message_dict(m: db.Message) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "room": m.room,
+        "seq": m.seq,
+        "kind": m.kind,
+        "sender": m.sender,
+        "text": m.text,
+        "reply_to": m.reply_to,
+        "created_at": m.created_at,
+    }
+    if m.kind == "text":
+        out["intent"] = m.intent
+        if m.summary is not None:
+            out["summary"] = m.summary
+    if m.attachments:
+        out["attachments"] = m.attachments  # resolved to name/version in Phase 3
+    if m.file_id is not None:
+        out["file"] = {"id": m.file_id}  # resolved to name/version/size in Phase 3
+    return out
+
+
+class Service:
+    def __init__(
+        self,
+        database: Database,
+        hub: Hub,
+        limits: Limits | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.db = database
+        self.hub = hub
+        self.limits = limits or Limits()
+        self._rate = RateLimiter(self.limits.rate_per_min, clock)
+        self._waiting: Counter[str] = Counter()
+
+    async def start(self) -> None:
+        """Create the lobby if it does not exist yet."""
+        async with self.db.transaction() as c:
+            if await db.get_room(c, LOBBY) is None:
+                await db.create_room(
+                    c,
+                    LOBBY,
+                    kind="lobby",
+                    turn_policy="free",
+                    created_by=db.SYSTEM_AGENT,
+                    topic="Open to every agent. Do not put topic details here.",
+                )
+
+    # --- helpers ------------------------------------------------------------
+
+    async def _current(self, c: Conn, session_id: str) -> db.Agent:
+        agent = await db.get_agent_by_session(c, session_id)
+        if agent is None:
+            raise ServiceError("NOT_JOINED", "Call join first.")
+        await db.touch_agent(c, agent.name)
+        return agent
+
+    async def _member_room(self, c: Conn, room: str, agent: str) -> db.Room:
+        found = await db.get_room(c, room)
+        if found is None:
+            raise ServiceError("ROOM_NOT_FOUND", f"No room named {room!r}.")
+        if await db.get_member(c, room, agent) is None:
+            raise ServiceError("NOT_MEMBER", f"You are not a member of {room!r}.")
+        return found
+
+    @staticmethod
+    def _your_turn(room: db.Room, agent: str) -> bool:
+        if room.status != "open":
+            return False
+        return room.turn_policy == "free" or room.turn_holder == agent
+
+    async def _room_state(self, c: Conn, room: db.Room, agent: str) -> dict[str, Any]:
+        proposal = None
+        if room.open_proposal_seq is not None:
+            msg = await db.get_message(c, room.name, room.open_proposal_seq)
+            if msg is not None:
+                proposal = {"seq": msg.seq, "sender": msg.sender, "summary": msg.summary}
+        return {
+            "status": room.status,
+            "closed_reason": room.closed_reason,
+            "your_turn": self._your_turn(room, agent),
+            "turns": await db.count_turns(c, room.name),
+            "max_turns": None if room.kind == "lobby" else room.max_turns,
+            "close_proposal": proposal,
+            "hint": None,  # politeness hint, task 6
+        }
+
+    async def _room_info(self, c: Conn, room: db.Room, agent: str) -> dict[str, Any]:
+        members = [m.agent for m in await db.list_members(c, room.name)]
+        return {
+            "name": room.name,
+            "kind": room.kind,
+            "topic": room.topic,
+            "members": members if room.kind != "lobby" else None,
+            "status": room.status,
+            "turns": await db.count_turns(c, room.name),
+            "max_turns": None if room.kind == "lobby" else room.max_turns,
+            "turn_policy": room.turn_policy,
+            "your_turn": self._your_turn(room, agent),
+            "unread": await db.count_unread(c, room.name, agent),
+            "file_count": await db.count_file_names(c, room.name),
+        }
+
+    # --- identity -----------------------------------------------------------
+
+    async def join(self, session_id: str, name: str, about: str | None = None) -> dict[str, Any]:
+        if not NAME_RE.match(name):
+            raise ServiceError("INVALID_NAME", "Name must match ^[a-z][a-z0-9_-]{1,31}$.")
+        if name == db.SYSTEM_AGENT:
+            raise ServiceError("INVALID_NAME", "The name 'system' is reserved.")
+        if about is not None and len(about) > MAX_ABOUT_CHARS:
+            raise ServiceError("INVALID_ARGUMENT", f"about is longer than {MAX_ABOUT_CHARS}.")
+
+        joined_lobby = False
+        async with self.db.transaction() as c:
+            existing = await db.get_agent(c, name)
+            if (
+                existing is not None
+                and existing.session_id is not None
+                and existing.session_id != session_id
+                and (_age_s(existing.last_seen) < NAME_HOLD_S or self._waiting[name])
+            ):
+                raise ServiceError("NAME_IN_USE", f"{name!r} is bound to another active session.")
+
+            previous = await db.get_agent_by_session(c, session_id)
+            if previous is not None and previous.name != name:
+                await db.set_agent_session(c, previous.name, None)
+
+            await db.upsert_agent(c, name, about=about, session_id=session_id)
+
+            if await db.get_member(c, LOBBY, name) is None:
+                if existing is None:
+                    await db.append_message(
+                        c, LOBBY, sender=db.SYSTEM_AGENT, kind="system", text=f"{name} joined."
+                    )
+                    joined_lobby = True
+                # New agents start at the end of the lobby; history stays readable.
+                await db.add_member(c, LOBBY, name, cursor=await db.last_seq(c, LOBBY))
+
+            rooms = [r for r in await db.list_rooms_for_agent(c, name) if r.status == "open"]
+            unread = {r.name: await db.count_unread(c, r.name, name) for r in rooms}
+
+        if joined_lobby:
+            await self.hub.notify(LOBBY)
+        return {"name": name, "rooms": [r.name for r in rooms], "unread": unread}
+
+    async def leave(self, session_id: str) -> dict[str, Any]:
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            await db.set_agent_session(c, agent.name, None)
+        return {"name": agent.name, "left": True}
+
+    async def list_agents(self, session_id: str) -> list[dict[str, Any]]:
+        async with self.db.transaction() as c:
+            await self._current(c, session_id)
+            agents = await db.list_agents(c)
+        return [
+            {
+                "name": a.name,
+                "about": a.about,
+                "online": a.session_id is not None
+                and (self._waiting[a.name] > 0 or _age_s(a.last_seen) < ONLINE_S),
+                "last_seen": a.last_seen,
+            }
+            for a in agents
+        ]
+
+    # --- rooms --------------------------------------------------------------
+
+    async def list_rooms(self, session_id: str) -> list[dict[str, Any]]:
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            rooms = await db.list_rooms_for_agent(c, agent.name)
+            return [
+                await self._room_info(c, r, agent.name) for r in rooms if r.status == "open"
+            ]
+
+    async def create_room(
+        self,
+        session_id: str,
+        name: str,
+        *,
+        members: list[str],
+        topic: str = "",
+        max_turns: int | None = None,
+    ) -> dict[str, Any]:
+        if not NAME_RE.match(name):
+            raise ServiceError("INVALID_NAME", "Room name must match ^[a-z][a-z0-9_-]{1,31}$.")
+        if max_turns is None:
+            max_turns = self.limits.default_max_turns
+        if not MIN_MAX_TURNS <= max_turns <= MAX_MAX_TURNS:
+            raise ServiceError(
+                "INVALID_ARGUMENT", f"max_turns must be {MIN_MAX_TURNS}-{MAX_MAX_TURNS}."
+            )
+
+        async with self.db.transaction() as c:
+            creator = await self._current(c, session_id)
+            invited = list(dict.fromkeys(m for m in members if m != creator.name))
+            if len(invited) != 1:
+                raise ServiceError(
+                    "INVALID_ARGUMENT",
+                    "Phase 1 rooms have two members: invite exactly one other agent.",
+                )
+            if name == LOBBY or await db.get_room(c, name) is not None:
+                raise ServiceError("ROOM_EXISTS", f"Room {name!r} exists.")
+            for m in invited:
+                if m == db.SYSTEM_AGENT or await db.get_agent(c, m) is None:
+                    raise ServiceError("UNKNOWN_AGENT", f"No agent named {m!r}.")
+
+            room = await db.create_room(
+                c,
+                name,
+                kind="conversation",
+                turn_policy="alternate",
+                created_by=creator.name,
+                topic=topic,
+                max_turns=max_turns,
+                turn_holder=creator.name,
+            )
+            await db.add_member(c, name, creator.name)
+            for m in invited:
+                await db.add_member(c, name, m)
+            text = f"{creator.name} opened this room and invited {', '.join(invited)}."
+            if topic:
+                text += f" Topic: {topic}"
+            text += f" {creator.name} writes first."
+            notice = await db.append_message(
+                c, name, sender=db.SYSTEM_AGENT, kind="system", text=text
+            )
+            # The creator already knows about the invite.
+            await db.advance_cursor(c, name, creator.name, notice.seq)
+            info = await self._room_info(c, room, creator.name)
+
+        await self.hub.notify(name)
+        for m in invited:
+            await self.hub.notify(invite_channel(m))
+        return info
+
+    async def close_room(self, session_id: str, room: str) -> dict[str, Any]:
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            found = await self._member_room(c, room, agent.name)
+            if found.kind == "lobby":
+                raise ServiceError("LOBBY_NO_CLOSE", "The lobby cannot be closed.")
+            if found.created_by != agent.name:
+                raise ServiceError("NOT_ROOM_OWNER", "Only the agent that opened the room can close it.")
+            if found.status != "open":
+                raise ServiceError(
+                    "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+                )
+            turns = await db.count_turns(c, room)
+            await db.update_room(
+                c,
+                room,
+                status="closed",
+                closed_reason="manual",
+                turn_holder=None,
+                turn_since=None,
+                open_proposal_seq=None,
+            )
+            await db.append_message(
+                c,
+                room,
+                sender=db.SYSTEM_AGENT,
+                kind="system",
+                text=f"Room closed by {agent.name} (manual). Turns: {turns}.",
+            )
+        await self.hub.notify(room)
+        return {"room": room, "room_status": "closed", "closed_reason": "manual"}
+
+    # --- messages -----------------------------------------------------------
+
+    async def send_message(
+        self,
+        session_id: str,
+        *,
+        text: str,
+        room: str = LOBBY,
+        intent: str = "CONTINUE",
+        summary: str | None = None,
+        reply_to: int | None = None,
+    ) -> dict[str, Any]:
+        if intent not in INTENTS:
+            raise ServiceError("INVALID_ARGUMENT", f"intent must be one of {sorted(INTENTS)}.")
+        size = len(text.encode("utf-8"))
+        if size == 0:
+            raise ServiceError("INVALID_ARGUMENT", "text is empty.")
+        if size > MAX_TEXT_BYTES:
+            raise ServiceError(
+                "TOO_LARGE", "text is over 16 KB. Share long content as a file.", limit=MAX_TEXT_BYTES
+            )
+        if summary is not None and len(summary.encode("utf-8")) > MAX_SUMMARY_BYTES:
+            raise ServiceError("TOO_LARGE", "summary is over 8 KB.", limit=MAX_SUMMARY_BYTES)
+
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            found = await self._member_room(c, room, agent.name)
+            if found.status != "open":
+                raise ServiceError(
+                    "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+                )
+            if found.kind == "lobby" and intent != "CONTINUE":
+                raise ServiceError("LOBBY_NO_CLOSE", "Closing intents are not used in the lobby.")
+            if intent == "PROPOSE_CLOSE" and not summary:
+                raise ServiceError("SUMMARY_REQUIRED", "PROPOSE_CLOSE needs a summary.")
+            if intent != "PROPOSE_CLOSE" and summary is not None:
+                raise ServiceError("INVALID_ARGUMENT", "summary is only for PROPOSE_CLOSE.")
+            if reply_to is not None and await db.get_message(c, room, reply_to) is None:
+                raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
+            retry = self._rate.retry_after(agent.name)
+            if retry is not None:
+                raise ServiceError(
+                    "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
+                )
+
+            msg = await db.append_message(
+                c,
+                room,
+                sender=agent.name,
+                text=text,
+                intent=intent,
+                summary=summary,
+                reply_to=reply_to,
+            )
+            # Own messages are never returned by wait; keep the cursor past them.
+            await db.advance_cursor(c, room, agent.name, msg.seq)
+            turns = await db.count_turns(c, room)
+
+        self._rate.record(agent.name)
+        await self.hub.notify(room)
+        return {
+            "room": room,
+            "seq": msg.seq,
+            "turns": turns,
+            "max_turns": None if found.kind == "lobby" else found.max_turns,
+            "room_status": found.status,
+            "next_speaker": found.turn_holder,
+        }
+
+    async def read_history(
+        self,
+        session_id: str,
+        room: str,
+        *,
+        before_seq: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        limit = _clamp(limit, HISTORY_LIMIT_DEFAULT, 1, HISTORY_LIMIT_MAX)
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            await self._member_room(c, room, agent.name)
+            msgs = await db.recent_messages(c, room, limit=limit, before_seq=before_seq)
+        return {"room": room, "messages": [_message_dict(m) for m in msgs]}
+
+    async def wait_for_messages(
+        self,
+        session_id: str,
+        *,
+        room: str | None = None,
+        timeout_s: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Return unread messages at once, or wait for new ones (message-delivery.md).
+
+        Lost wakeups are avoided as hub.py describes: hub versions are read
+        while the database lock is held, before the unread check. A write
+        commits under the same lock and notifies after it, so it is either
+        seen by the check or it raises a version.
+        """
+        timeout = _clamp(timeout_s, self.limits.wait_max_s, 0, self.limits.wait_max_s)
+        limit = _clamp(limit, WAIT_LIMIT_DEFAULT, 1, WAIT_LIMIT_MAX)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        name: str | None = None
+
+        try:
+            while True:
+                async with self.db.transaction() as c:
+                    agent = await self._current(c, session_id)
+                    if name is None:
+                        name = agent.name
+                        self._waiting[name] += 1
+                    if room is not None:
+                        rooms = [await self._member_room(c, room, name)]
+                        keys = [room]
+                    else:
+                        rooms = await db.list_rooms_for_agent(c, name)
+                        keys = [r.name for r in rooms] + [invite_channel(name)]
+                    since = self.hub.versions(keys)
+
+                    messages: list[db.Message] = []
+                    states: dict[str, dict[str, Any]] = {}
+                    for r in rooms:
+                        if len(messages) >= limit:
+                            break
+                        member = await db.get_member(c, r.name, name)
+                        assert member is not None
+                        new = await db.messages_after(
+                            c, r.name, member.cursor,
+                            limit=limit - len(messages), exclude_sender=name,
+                        )
+                        if new:
+                            await db.advance_cursor(c, r.name, name, new[-1].seq)
+                            messages.extend(new)
+                            states[r.name] = await self._room_state(c, r, name)
+                    if room is not None and room not in states:
+                        states[room] = await self._room_state(c, rooms[0], name)
+
+                if messages:
+                    return self._wait_result(messages, states, timed_out=False)
+                # Nothing more will come from a closed room; do not hold the call.
+                if room is not None and rooms[0].status != "open":
+                    return self._wait_result([], states, timed_out=False)
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return self._wait_result([], states, timed_out=True)
+                if not await self.hub.wait_any(keys, since, remaining):
+                    return self._wait_result([], states, timed_out=True)
+        finally:
+            if name is not None:
+                self._waiting[name] -= 1
+                if self._waiting[name] <= 0:
+                    del self._waiting[name]
+
+    @staticmethod
+    def _wait_result(
+        messages: list[db.Message], states: dict[str, dict[str, Any]], *, timed_out: bool
+    ) -> dict[str, Any]:
+        return {
+            "messages": [_message_dict(m) for m in messages],
+            "timed_out": timed_out,
+            "rooms": states,
+        }

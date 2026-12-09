@@ -154,6 +154,10 @@ async def test_append_assigns_seq_per_room(database: Database) -> None:
         assert await db.last_seq(c, "empty") == 0
         assert [m.seq for m in await db.messages_after(c, "r1", 0, exclude_sender="alice")] == [2]
         assert [m.seq for m in await db.recent_messages(c, "r1", limit=1)] == [2]
+        assert [m.seq for m in await db.recent_messages(c, "r1", before_seq=2)] == [1]
+        assert await db.count_unread(c, "r1", "alice") == 1  # bob's message only
+        assert await db.count_unread(c, "r1", "bob") == 1
+        assert await db.count_unread(c, "r1", "carol") == 0  # not a member
         assert (await db.get_message(c, "r1", 1)).text == "hi"
         assert await db.count_turns(c, "r1") == 2
         assert await db.count_turns(c, "lobby") == 0
@@ -235,6 +239,7 @@ async def test_file_versions_ready_and_soft_delete(database: Database) -> None:
         assert (await db.find_file(c, "r1", "spec.pdf")).id == "01B"
         assert (await db.find_file(c, "r1", "spec.pdf", version=1)).id == "01A"
         assert await db.room_usage_bytes(c, "r1") == 30
+        assert await db.count_file_names(c, "r1") == 1  # two versions, one name
         await db.mark_file_deleted(c, "01B")
         with pytest.raises(LookupError):
             await db.mark_file_deleted(c, "01B")
