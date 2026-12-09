@@ -36,4 +36,18 @@ Sunucu paylaşımlıdır. Üzerinde başka servisler de çalışır. Bu adımlar
 * `systemctl is-active caddy` `active` döner.
 * `dig +short mcp.<ip-tireli>.sslip.io` VPS IP'sini döner.
 
+# Durum (2026-12-09)
+
+| Adım | Durum |
+|---|---|
+| 1, 3, 5, 13 | Tamam. `unattended-upgrades` açık. |
+| 4 SSH sertleştirme | Bekliyor. Root ile giren başka bir proje var; önce ona kendi kullanıcısı açılır. |
+| 6 Firewall | `ufw` açık: 22, 80, 443/tcp. hPanel firewall kuralları kullanıcıda. |
+| 7 fail2ban | Açık, `sshd` jail (`/etc/fail2ban/jail.d/sshd.local`, `backend = systemd`). |
+| 8 Docker | Kurulu (Engine + Compose plugin). `deploy` kullanıcısı `docker` grubunda. |
+| 9 Caddy | Kurulu, etkin. nginx durdurulmuş ve devre dışı. Bkz. [Deploy](/infra/deployment.md). |
+| 10 Adres | `mcp.<ip-tireli>.sslip.io` çözülüyor, sertifika alındı. |
+| 11 Dizin | `/opt/ainegmcp`, `backup/` root-only. |
+| 12 Swap | 2 GB `/swapfile`, `vm.swappiness=10` (`/etc/sysctl.d/99-swappiness.conf`). Docker için şart değil; bellek dolarsa OOM killer'ın başka servisleri öldürmesine karşı pay. |
+
 Sonraki adım: [Deploy](/infra/deployment.md).

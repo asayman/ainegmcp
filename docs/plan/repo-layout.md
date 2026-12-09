@@ -27,11 +27,13 @@ ainegmcp/
 │   └── prompts/agent-loop.md  # conversation_loop prompt metni, paketle gelir
 ├── scripts/
 │   ├── closing_report.py    # Kapanış ölçümleri (transcript JSON)
-│   └── local_trial.sh       # Yerel deneme: Claude Code oturum klasörleri, döküm raporu
+│   ├── local_trial.sh       # Yerel deneme: Claude Code oturum klasörleri, döküm raporu
+│   └── remote_smoke.py      # Deploy sonrası smoke testi (T-01 – T-05, T-16, T-17)
 ├── tests/
 ├── deploy/
-│   ├── Caddyfile
-│   └── compose.yaml
+│   ├── Caddyfile            # Sunucudaki /etc/caddy/Caddyfile için ainegmcp bloğu
+│   ├── ainegmcp-backup.cron # /etc/cron.d/ainegmcp-backup kaynağı
+│   └── compose.yaml         # Proje adı ainegmcp, sadece app servisi
 ├── Dockerfile
 ├── pyproject.toml
 └── CLAUDE.md                # İnce yönlendirici: "önce docs/index.md oku"

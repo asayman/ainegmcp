@@ -71,28 +71,46 @@ mcp.<ip-tireli>.sslip.io {
 # Deploy Akışı
 
 1. Kod GitHub deposuna PR ile girer.
-2. Faz 1–3: sunucuda `git pull && docker compose up -d --build`.
-3. Caddyfile değiştiyse: `sudo caddy validate --config /etc/caddy/Caddyfile`, sonra `sudo systemctl reload caddy`.
-4. Faz 4: `main`'e merge olunca GitHub Actions imajı build edip GHCR'a iter.
-5. `curl https://mcp.<ip-tireli>.sslip.io/healthz` 200 döner.
+2. Kodu sunucuya gönder. Faz 1'de sunucuda deploy key yok; güncel `main` yerelden gönderilir:
+   `git archive --format=tar main | ssh <sunucu> 'cd /opt/ainegmcp && tar -xf -'`.
+   Sadece repo'daki dosyalar gider; `.env`, `data/` ve `backup/` dokunulmaz. Deploy key kurulunca bu adım sunucuda `git pull` olur.
+3. `cd /opt/ainegmcp && docker compose -f deploy/compose.yaml up -d --build`. Compose proje adı `ainegmcp`, container `ainegmcp-app-1`.
+4. Caddyfile değiştiyse: `sudo caddy validate --config /etc/caddy/Caddyfile`, sonra `sudo systemctl reload caddy`.
+5. Kontrol: yerelde sunucunun `AINEG_PUBLIC_URL`, `AINEG_ACCESS_TOKEN` ve `AINEG_ADMIN_TOKEN` değerleriyle `uv run python scripts/remote_smoke.py`. Token'lar ekrana yazılmaz. Bkz. [KVM2 Denemesi](/plan/kvm2-trial.md).
+6. Faz 4: `main`'e merge olunca GitHub Actions imajı build edip GHCR'a iter.
+
+## İlk Kurulum
+
+1. `/opt/ainegmcp` altına kodu gönder (adım 2).
+2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_ACCESS_TOKEN`, `AINEG_ADMIN_TOKEN`, `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`.
+3. `mkdir -p data/files backup`, `sudo chown -R 10001:10001 data`. Container `app` kullanıcısıyla (uid 10001) çalışır.
+4. Yedek cron'u: `sudo install -m 644 -o root -g root deploy/ainegmcp-backup.cron /etc/cron.d/ainegmcp-backup`. `sudo apt install sqlite3` gerekir.
 
 # nginx'ten Caddy'ye Geçiş
 
 Sunucuda 80/443 portlarını şu an nginx tutar. Geçiş bir kez yapılır:
 
-1. Caddy'yi resmi apt deposundan kur. Servisi başlatma.
-2. `/etc/caddy/Caddyfile` dosyasına nginx'teki her site için eşdeğer bir blok yaz. Sonra ainegmcp bloğunu ekle. `caddy validate` ile kontrol et.
-3. `systemctl stop nginx`, ardından `systemctl start caddy`. Caddy sertifikaları kendisi alır. Kesinti birkaç saniyedir.
+1. Caddy'yi resmi apt deposundan kur. Paket kurulunca servisi başlatmayı dener ve 80 portu dolu olduğu için hata verir. Hemen `systemctl stop caddy && systemctl disable caddy`.
+2. `/etc/caddy/Caddyfile` dosyasına nginx'teki her site için eşdeğer bir blok yaz. Sonra ainegmcp bloğunu ekle. `caddy validate` ile kontrol et. Varsayılan dosyayı `Caddyfile.default` olarak sakla.
+   * nginx `location /static/ { alias ...; expires 7d; }` karşılığı: `handle_path /static/* { root * <dizin>; header Cache-Control "max-age=604800"; file_server }`. `caddy` kullanıcısı dizini okuyabilmeli.
+   * `proxy_set_header X-Real-IP` karşılığı: `header_up X-Real-IP {remote_host}`. `Host`, `X-Forwarded-For` ve `X-Forwarded-Proto` Caddy'de varsayılan.
+   * `client_max_body_size` karşılığı: `request_body { max_size ... }`.
+   * nginx 80 portunda tüm adları tek bir ada yönlendirebilir; Caddy her adı kendi HTTPS adresine yönlendirir (308).
+3. `systemctl stop nginx && systemctl disable nginx`, ardından `systemctl enable --now caddy`. Sunucu yeniden başlarsa sadece Caddy açılır. Caddy sertifikaları kendisi alır. Kesinti birkaç saniyedir.
 4. Her siteyi tarayıcı ya da `curl` ile kontrol et.
-5. Sorun olursa geri dön: `systemctl stop caddy`, `systemctl start nginx`. nginx ayarları silinmediği için geri dönüş anında olur.
-6. Her şey çalışınca nginx'i ve certbot yenileme zamanlayıcısını kaldır.
+5. Sorun olursa geri dön: `systemctl disable --now caddy`, `systemctl enable --now nginx`. nginx ayarları ve eski sertifikalar silinmediği için geri dönüş anında olur.
+6. `systemctl disable --now certbot.timer`. nginx paketi ve ayarları kullanıcı kararıyla sonra kaldırılır.
+
+Durum (2026-12-09): geçiş yapıldı. nginx durdurulmuş ve devre dışı, Caddy etkin. Bütün adlar için sertifika alındı.
 
 # Yedekleme
 
-* Günlük cron: `sqlite3 /opt/ainegmcp/data/ainegmcp.db ".backup /opt/ainegmcp/backup/$(date +%F).db"`, 7 gün sakla.
-* Dosya deposu: günlük `rsync -a --link-dest` ile `backup/files/`.
+* Kaynak: `deploy/ainegmcp-backup.cron`, sunucuda `/etc/cron.d/ainegmcp-backup`. Her gün 03:15 UTC.
+* SQLite: `sqlite3 ... ".backup backup/<tarih>.db"` (çalışan uygulamada güvenli).
+* Dosya deposu: `rsync -a --link-dest=backup/files/latest` ile `backup/files/<tarih>/`. Değişmeyen dosyalar hard link olur.
+* 7 günden eski yedekler silinir. `backup/` sadece root okur (700); yedeklerde mesaj metni açıktır.
 * Hostinger haftalık snapshot özelliği açık tutulur.
 
 # Loglar
 
-`docker compose logs -f app`. Caddy: `journalctl -u caddy -f`. Compose dosyasında log rotation açılır (`max-size`, `max-file`). Uygulama JSON satır log yazar. Mesaj metni ve dosya içeriği loglanmaz. Sadece `room`, `seq`, `sender`, boyut, `file_id` loglanır. Ticket değerleri loglanmaz.
+`docker compose -f deploy/compose.yaml logs -f app`. Caddy: `journalctl -u caddy -f`. Compose dosyasında log rotation açılır (`max-size`, `max-file`). Uygulama JSON satır log yazar. Mesaj metni ve dosya içeriği loglanmaz. Sadece `room`, `seq`, `sender`, boyut, `file_id` loglanır. Ticket değerleri loglanmaz.
