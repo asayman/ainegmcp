@@ -8,7 +8,7 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Fikir
 
-Müşterinin şartnameye hâkim ajanı ve tedarikçinin (örn. Robutel AGV) ürüne hâkim ajanı aynı odaya girer. Haftalar süren "şuna soralım, buna soralım" sürecini 1-2 saatte bir karar tablosuna indirir. Kaynak: [Gemini Sohbeti](/_reference/gemini-sohbeti.md).
+Müşterinin şartnameye hâkim ajanı ve tedarikçinin (örn. bir AGV üreticisi) ürüne hâkim ajanı aynı odaya girer. Haftalar süren "şuna soralım, buna soralım" sürecini 1-2 saatte bir karar tablosuna indirir.
 
 # MVP ile İlişkisi
 

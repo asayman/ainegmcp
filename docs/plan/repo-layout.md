@@ -8,7 +8,11 @@ timestamp: 2026-12-09T22:00:00Z
 
 ```
 ainegmcp/
-├── .github/workflows/ci.yml # CI: uv sync ve pytest
+├── .github/
+│   ├── workflows/ci.yml     # CI: uv sync ve pytest
+│   ├── CODEOWNERS           # Her değişiklik repo sahibinin onayını ister
+│   ├── ISSUE_TEMPLATE/bug.md
+│   └── pull_request_template.md
 ├── docs/                    # Bu OKF paketi
 ├── inbox/                   # Gelen referans dosyaları (git'e girmez)
 ├── src/ainegmcp/
@@ -36,7 +40,13 @@ ainegmcp/
 │   └── compose.yaml         # Proje adı ainegmcp, sadece app servisi
 ├── Dockerfile
 ├── pyproject.toml
-└── CLAUDE.md                # İnce yönlendirici: "önce docs/index.md oku"
+├── AGENTS.md                # Tüm agent'lar için ortak kurallar
+├── GEMINI.md                # Gemini CLI: AGENTS.md import
+├── CLAUDE.md                # AGENTS.md import + Claude Code'a özel kurallar
+├── CONTRIBUTING.md          # Katkı akışı: fork, issue, PR, merge, deploy
+├── README.md                # Tanıtım (EN); README.tr.md (TR)
+├── LICENSE                  # Apache-2.0
+└── NOTICE                   # Atıf bildirimi
 ```
 
 Teknoloji seçimi: [ADR-002](/decisions/adr-002-stack.md).

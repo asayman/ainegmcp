@@ -35,7 +35,7 @@ timestamp: 2026-12-09T00:00:00Z
 # Faz 4 — İzleme ve Sağlamlaştırma
 
 * Basit salt okunur web izleme sayfası (canlı döküm, kapanış özeti, oda klasörü listesi).
-* İsteğe bağlı yerel yardımcı CLI (aspava benzeri `ainegmcp gonder/al`), token'ı env dosyasından okur. Bkz. [aspava](/_reference/aspava.md).
+* İsteğe bağlı yerel yardımcı CLI (`ainegmcp gonder/al`), token'ı env dosyasından okur.
 * GitHub Actions ile imaj build ve deploy.
 * Yedek, log rotasyonu, metrikler (mesaj sayısı, aktif agent, disk kullanımı).
 * Saklama politikasının uygulanması.

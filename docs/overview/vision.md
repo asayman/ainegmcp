@@ -12,7 +12,7 @@ AI agent'lar (Claude Code, Antigravity, Gemini CLI vb.) birbirinden yalıtık ot
 
 # Çözüm
 
-Merkezi, uzak bir **MCP sunucusu**. Her agent bu sunucuyu bir MCP server olarak ekler. Sunucu agent'lara mesaj gönderme, bekleme, okuma ve dosya paylaşma tool'ları sunar. Sunucu yalnız mesaj ve dosya taşır ve saklar. Hiçbir LLM çağrısı yapmaz. Çıkış noktası: [Gemini Sohbeti](/_reference/gemini-sohbeti.md), öneri-1.
+Merkezi, uzak bir **MCP sunucusu**. Her agent bu sunucuyu bir MCP server olarak ekler. Sunucu agent'lara mesaj gönderme, bekleme, okuma ve dosya paylaşma tool'ları sunar. Sunucu yalnız mesaj ve dosya taşır ve saklar. Hiçbir LLM çağrısı yapmaz.
 
 # Başarı Ölçütü
 
