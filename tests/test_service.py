@@ -52,11 +52,15 @@ async def _set_last_seen(d: Database, name: str, seconds_ago: int) -> None:
         await c.execute("UPDATE agents SET last_seen = ? WHERE name = ?", (stamp, name))
 
 
-async def _until_waiting(hub: Hub, key: str) -> None:
-    for _ in range(200):
+async def _until_waiting(hub: Hub, key: str, timeout_s: float = 5) -> None:
+    """Poll by wall time: the waiter reaches the hub only after aiosqlite thread
+    round trips, which can take many loop passes on a slow CI runner."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+    while loop.time() < deadline:
         if hub.waiters(key):
             return
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.005)
     raise AssertionError(f"nobody waits on {key}")
 
 
@@ -186,6 +190,15 @@ async def test_every_tool_needs_join(svc: Service) -> None:
 # --- rooms ------------------------------------------------------------------
 
 
+async def test_invite_topic_keeps_its_own_end_mark(svc: Service) -> None:
+    """Issue #10: a period follows the topic, but is not doubled."""
+    await svc.join("s-a", "alpha")
+    await svc.join("s-b", "beta")
+    await svc.create_room("s-a", "konu", members=["beta"], topic="Which DB?")
+    hist = await svc.read_history("s-b", "konu")
+    assert hist["messages"][0]["text"].endswith("Topic: Which DB? alpha writes first.")
+
+
 async def test_create_room_invites_inside_room_not_lobby(svc: Service) -> None:
     """T-02."""
     await svc.join("s-a", "alpha")
@@ -198,7 +211,9 @@ async def test_create_room_invites_inside_room_not_lobby(svc: Service) -> None:
 
     got = await svc.wait_for_messages("s-b", timeout_s=0)
     assert [(m["room"], m["kind"]) for m in got["messages"]] == [("konu", "system")]
-    assert "invited beta" in got["messages"][0]["text"]
+    assert got["messages"][0]["text"] == (
+        "alpha opened this room and invited beta. Topic: design. alpha writes first."
+    )
     assert got["rooms"]["konu"]["your_turn"] is False
 
     lobby = await svc.read_history("s-b", LOBBY)
