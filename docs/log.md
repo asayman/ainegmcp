@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-09 (11)
+* **Update**: Faz 1, Görev 8 (auth middleware). [Transport](/architecture/transport.md): auth kuralları yazıldı. `/healthz` dışındaki her HTTP isteği (bilinmeyen yollar dahil) Bearer token ister. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` görmez. 401 yanıtı `WWW-Authenticate: Bearer` ve `UNAUTHORIZED` gövdesi taşır. Token sabit zamanlı karşılaştırılır.
+
 ## 2026-12-09 (10)
 * **Decision**: [ADR-010 Session'lı Protokol Sürümleri](/decisions/adr-010-session-protocol.md). `mcp` SDK 2.x (FastMCP artık `MCPServer`). Sunucu sadece `initialize` handshake'li sürümleri kabul eder; session'sız 2026-07-28 istekleri `-32022` alır ve istemci handshake'e düşer. Kimlik tasarımı değişmez.
 * **Update**: Faz 1, Görev 7 (MCP katmanı). [Transport](/architecture/transport.md): SSE ping, keep-alive, DNS rebinding koruması. [Kimlik](/architecture/identity.md): `X-Agent-Name` otomatik join kuralı. [Tool'lar](/api/tools.md): sonuç biçimi, İngilizce tool açıklamaları.

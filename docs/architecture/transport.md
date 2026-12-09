@@ -3,7 +3,7 @@ type: Architecture
 title: Transport
 description: MCP Streamable HTTP transport, endpoint'ler, oturum davranışı ve zaman aşımları.
 tags: [architecture, transport, mcp]
-timestamp: 2026-12-09T21:00:00Z
+timestamp: 2026-12-09T22:00:00Z
 ---
 
 # Seçim
@@ -35,6 +35,15 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 |---|---|---|
 | `Authorization: Bearer <ACCESS_TOKEN>` | Evet | Paylaşılan erişim token'ı. |
 | `X-Agent-Name` | Hayır | İstemci header destekliyorsa `join` adımını atlatır. Sunucu ilk istekte otomatik join yapar. |
+
+# Auth
+
+* `/healthz` dışındaki her HTTP isteği `Authorization: Bearer <AINEG_ACCESS_TOKEN>` ister. Bilinmeyen yollar da 401 alır.
+* Şema adı büyük-küçük harf duyarsızdır (`Bearer`, `bearer`). Birden fazla `Authorization` header'ı reddedilir.
+* Token sabit zamanlı karşılaştırılır (`hmac.compare_digest`).
+* Auth en dıştaki middleware'dir. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` yanıtını görmez.
+* Ret: HTTP 401, `WWW-Authenticate: Bearer`, gövde `{"code": "UNAUTHORIZED", "message": ...}`.
+* `/transcript` (Görev 9) ve `/files` (Faz 3) kendi kontrollerini yapar; bu route'lar eklenince auth middleware'in muaf yolları güncellenir.
 
 # Zaman Aşımları
 
