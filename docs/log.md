@@ -4,6 +4,7 @@
 * **Decision**: [ADR-010 Session'lı Protokol Sürümleri](/decisions/adr-010-session-protocol.md). `mcp` SDK 2.x (FastMCP artık `MCPServer`). Sunucu sadece `initialize` handshake'li sürümleri kabul eder; session'sız 2026-07-28 istekleri `-32022` alır ve istemci handshake'e düşer. Kimlik tasarımı değişmez.
 * **Update**: Faz 1, Görev 7 (MCP katmanı). [Transport](/architecture/transport.md): SSE ping, keep-alive, DNS rebinding koruması. [Kimlik](/architecture/identity.md): `X-Agent-Name` otomatik join kuralı. [Tool'lar](/api/tools.md): sonuç biçimi, İngilizce tool açıklamaları.
 * **Update**: ADR-002, Faz 1 iş listesi ve proje yapısında FastMCP adı `MCPServer` olarak not edildi.
+* **Update**: [Faz 1 İş Listesi](/plan/phase-1-tasks.md): MCP Inspector denemesi Görev 7'den Görev 13'e taşındı (kullanıcı kararı). Görev 7 SDK istemcisiyle HTTP testleriyle kapandı.
 
 ## 2026-12-09 (9)
 * **Update**: Faz 1, Görev 6 (konuşma protokolü). [Konuşma Protokolü](/architecture/conversation-protocol.md): karşı teklif ilk teklifi düşürür ve reddedilen teklif sayılır; `idle_timeout` sistem mesajlarını saymaz; `send_message` kontrol sırası; zaman aşımları hem tool çağrısında hem arka plan sweeper'ında uygulanır; nezaket ipucu metni İngilizce (diğer sunucu metinleri gibi).
