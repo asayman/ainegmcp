@@ -432,6 +432,22 @@ async def advance_cursor(conn: Conn, room: str, agent: str, seq: int) -> int:
     return int(row[0])
 
 
+async def rewind_cursor(conn: Conn, room: str, agent: str, seq: int) -> int:
+    """Move the cursor back to `seq` if it is past it. Returns the cursor.
+
+    Only for a rejoin: messages the old session got but never answered
+    become unread again (issue #15).
+    """
+    row = await _one(
+        conn,
+        "UPDATE members SET cursor = min(cursor, ?) WHERE room = ? AND agent = ? RETURNING cursor",
+        (seq, room, agent),
+    )
+    if row is None:
+        raise LookupError(f"{agent} is not a member of {room}")
+    return int(row[0])
+
+
 # --- messages ---------------------------------------------------------------
 
 
@@ -535,6 +551,17 @@ async def count_unread(conn: Conn, room: str, agent: str) -> int:
         WHERE m.room = ? AND mb.agent = ? AND m.seq > mb.cursor AND m.sender != ?
         """,
         (room, agent, agent),
+    )
+    assert row is not None
+    return int(row[0])
+
+
+async def last_seq_by(conn: Conn, room: str, sender: str) -> int:
+    """Seq of the sender's last message in the room, or 0."""
+    row = await _one(
+        conn,
+        "SELECT coalesce(max(seq), 0) FROM messages WHERE room = ? AND sender = ?",
+        (room, sender),
     )
     assert row is not None
     return int(row[0])

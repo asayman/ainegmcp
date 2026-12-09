@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-09 (23)
+* **Update**: Issue #15 (T-06) sunucu tarafı düzeltildi. Ad yeni bir session'a geçtiğinde, sıranın bu agent'ta olduğu açık konuşma odalarında cursor agent'ın son kendi mesajına geri alınır. Eski session'ın alıp cevaplamadığı mesajlar `join` çıktısında `unread` sayılır ve `wait_for_messages` ile tekrar teslim edilir. Aynı session'ın `join` tekrarı ve sıranın karşı tarafta olduğu odalar etkilenmez.
+* **Update**: [Tool'lar](/api/tools.md) (`join`), [Kimlik](/architecture/identity.md), [Mesaj Teslimi](/architecture/message-delivery.md), [Yerel Deneme](/plan/local-trial.md), [KVM2 Denemesi](/plan/kvm2-trial.md).
+* **Note**: `wait_for_messages` sıra agent'tayken hemen dönme seçeneği alınmadı: odayı açan agent ve `free` odalarda boş döngüye yol açar.
+
 ## 2026-12-09 (22)
 * **Creation**: `AGENTS.md` (tüm agent'lar için ortak kurallar), `GEMINI.md` (Gemini CLI için `AGENTS.md` import), `CONTRIBUTING.md` (fork, issue, PR, merge ve deploy akışı), `.github/CODEOWNERS`, bug issue şablonu, PR şablonu.
 * **Update**: `CLAUDE.md` artık `AGENTS.md` dosyasını import eder; Claude'a özel kurallar ayrı bölümde.

@@ -129,6 +129,39 @@ async def test_stale_name_is_taken_over_with_cursors(svc: Service) -> None:
     assert _code(exc) == "NOT_JOINED"
 
 
+async def test_rejoin_redelivers_unanswered_messages(svc: Service) -> None:
+    """T-06, issue #15: beta got a question but its session ended before it answered."""
+    await _pair(svc)
+    await svc.send_message("s-a", room="konu", text="question 1")
+    await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
+    await svc.send_message("s-b", room="konu", text="answer 1")
+    await svc.send_message("s-a", room="konu", text="question 2")
+    got = await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
+    assert [m["text"] for m in got["messages"]] == ["question 2"]
+
+    await _set_last_seen(svc.db, "beta", 121)
+    out = await svc.join("s-b2", "beta")
+    assert out["unread"]["konu"] == 1
+    again = await svc.wait_for_messages("s-b2", room="konu", timeout_s=0)
+    assert [m["text"] for m in again["messages"]] == ["question 2"]
+    assert again["rooms"]["konu"]["your_turn"] is True
+
+
+async def test_rejoin_keeps_cursor_when_not_your_turn(svc: Service) -> None:
+    """alpha's own question is pending; nothing it received is unanswered."""
+    await _pair(svc)
+    await svc.send_message("s-a", room="konu", text="question 1")
+    await _set_last_seen(svc.db, "alpha", 121)
+    assert (await svc.join("s-a2", "alpha"))["unread"]["konu"] == 0
+
+
+async def test_same_session_join_keeps_cursor(svc: Service) -> None:
+    await _pair(svc)
+    await svc.send_message("s-a", room="konu", text="question 1")
+    await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
+    assert (await svc.join("s-b", "beta"))["unread"]["konu"] == 0
+
+
 async def test_waiting_agent_keeps_its_name(svc: Service) -> None:
     await svc.join("s-a", "alpha")
     await _set_last_seen(svc.db, "alpha", 500)

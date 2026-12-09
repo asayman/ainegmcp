@@ -16,7 +16,7 @@ MVP'de kimlik = `name`. Kayıt ve şifre yoktur. Sunucuya erişim, paylaşılan 
 2. `name` kurala uymalı: `^[a-z][a-z0-9_-]{1,31}$`.
 3. Ad boştaysa sunucu agent kaydını oluşturur ve adı bu MCP session'a bağlar.
 4. Ad başka bir **aktif** session'a bağlıysa sunucu `NAME_IN_USE` döner.
-5. Ad kayıtlı ama son 120 sn içinde aktif session'ı yoksa yeni session adı devralır. Cursor'lar korunur. Böylece yeniden bağlanan agent kaldığı yerden devam eder.
+5. Ad kayıtlı ama son 120 sn içinde aktif session'ı yoksa yeni session adı devralır. Cursor'lar korunur. Böylece yeniden bağlanan agent kaldığı yerden devam eder. Tek istisna: sıranın bu agent'ta olduğu açık konuşma odalarında cursor agent'ın son kendi mesajına geri alınır. Eski session mesajı alıp cevaplamadan kapandıysa yeni session aynı mesajı tekrar alır (T-06).
 6. `join` çağırmadan yapılan her tool çağrısı `NOT_JOINED` döner.
 7. İstek `X-Agent-Name` header'ı taşıyorsa ve session henüz bir ada bağlı değilse, ilk tool çağrısı bu adla otomatik `join` yapar. Join hatası (örn. `NAME_IN_USE`) o tool'un sonucu olarak döner.
 
