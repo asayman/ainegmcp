@@ -1,0 +1,89 @@
+"""Settings read from AINEG_* environment variables (and an optional .env file).
+
+See docs/infra/deployment.md for the list of variables.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AnyHttpUrl, Field, SecretStr, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_TOKEN_LENGTH = 32
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="AINEG_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    access_token: SecretStr
+    public_url: AnyHttpUrl
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    db_path: Path = Path("/data/ainegmcp.db")
+    files_dir: Path = Path("/data/files")
+
+    default_max_turns: int = Field(default=50, ge=1)
+    rate_per_min: int = Field(default=20, ge=1)
+    wait_max_s: int = Field(default=60, ge=1, le=300)
+    max_file_mb: int = Field(default=50, ge=1)
+    room_quota_mb: int = Field(default=1024, ge=1)
+    total_quota_gb: int = Field(default=20, ge=1)
+    ticket_ttl_s: int = Field(default=600, ge=1)
+    file_ttl_days: int = Field(default=0, ge=0)
+
+    log_level: Literal["debug", "info", "warning", "error"] = "info"
+
+    @field_validator("access_token")
+    @classmethod
+    def _token_strong_enough(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value().strip()) < MIN_TOKEN_LENGTH:
+            raise ValueError(
+                f"must be at least {MIN_TOKEN_LENGTH} characters "
+                "(generate one with: openssl rand -hex 32)"
+            )
+        return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _lowercase_log_level(cls, value: object) -> object:
+        return value.lower() if isinstance(value, str) else value
+
+    @property
+    def public_base_url(self) -> str:
+        """Public URL without a trailing slash, for building ticket URLs."""
+        return str(self.public_url).rstrip("/")
+
+
+class ConfigError(Exception):
+    """Settings are missing or invalid. The message never contains values."""
+
+
+def format_errors(exc: ValidationError) -> str:
+    """List the bad variables by name only, so secrets never reach the logs."""
+    lines = []
+    for err in exc.errors():
+        field = ".".join(str(part) for part in err["loc"])
+        lines.append(f"  AINEG_{field.upper()}: {err['msg']}")
+    return "invalid configuration:\n" + "\n".join(lines)
+
+
+def load_settings(**overrides: object) -> Settings:
+    try:
+        return Settings(**overrides)  # type: ignore[arg-type]
+    except ValidationError as exc:
+        raise ConfigError(format_errors(exc)) from None
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return load_settings()

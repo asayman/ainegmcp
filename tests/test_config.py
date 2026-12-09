@@ -1,0 +1,96 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ainegmcp.config import ConfigError, Settings, load_settings
+
+TOKEN = "t" * 64
+URL = "http://localhost:8000"
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Isolate every test from the developer's shell and .env file."""
+    for name in list(__import__("os").environ):
+        if name.startswith("AINEG_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
+
+
+def test_defaults_match_deployment_doc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    s = load_settings()
+    assert s.db_path == Path("/data/ainegmcp.db")
+    assert s.files_dir == Path("/data/files")
+    assert (s.default_max_turns, s.rate_per_min, s.wait_max_s) == (50, 20, 60)
+    assert (s.max_file_mb, s.room_quota_mb, s.total_quota_gb) == (50, 1024, 20)
+    assert (s.ticket_ttl_s, s.file_ttl_days) == (600, 0)
+    assert s.log_level == "info"
+    assert (s.host, s.port) == ("127.0.0.1", 8000)
+
+
+def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", "https://mcp.example.test/")
+    monkeypatch.setenv("AINEG_WAIT_MAX_S", "30")
+    monkeypatch.setenv("AINEG_LOG_LEVEL", "DEBUG")
+    s = load_settings()
+    assert s.wait_max_s == 30
+    assert s.log_level == "debug"
+    assert s.public_base_url == "https://mcp.example.test"
+
+
+def test_reads_dotenv_file(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(f"AINEG_ACCESS_TOKEN={TOKEN}\nAINEG_PUBLIC_URL={URL}\n")
+    assert load_settings().access_token.get_secret_value() == TOKEN
+
+
+def test_missing_token_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    with pytest.raises(ConfigError, match="AINEG_ACCESS_TOKEN"):
+        load_settings()
+
+
+def test_short_token_fails_without_leaking_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret = "short-secret-value"
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", secret)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    with pytest.raises(ConfigError) as info:
+        load_settings()
+    assert "AINEG_ACCESS_TOKEN" in str(info.value)
+    assert secret not in str(info.value)
+
+
+def test_token_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    s = load_settings()
+    assert TOKEN not in repr(s) and TOKEN not in str(s.model_dump())
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("AINEG_PUBLIC_URL", "not-a-url"), ("AINEG_WAIT_MAX_S", "0"), ("AINEG_LOG_LEVEL", "loud")],
+)
+def test_invalid_values_fail(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError, match=name):
+        load_settings()
+
+
+def test_process_exits_without_token(tmp_path: Path) -> None:
+    env = {"PATH": "/usr/bin:/bin", "AINEG_PUBLIC_URL": URL}
+    result = subprocess.run(
+        [sys.executable, "-m", "ainegmcp"], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 2
+    assert "AINEG_ACCESS_TOKEN" in result.stderr
+
+
+def test_settings_class_is_importable() -> None:
+    assert Settings.model_config["env_prefix"] == "AINEG_"

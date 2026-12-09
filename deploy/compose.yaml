@@ -1,0 +1,17 @@
+# Caddy runs on the host as a systemd service, not here. See docs/decisions/adr-008-reverse-proxy.md.
+services:
+  app:
+    build: ..
+    image: ainegmcp:local
+    restart: unless-stopped
+    env_file: ../.env
+    volumes:
+      - ../data:/data
+    ports:
+      # Loopback only. A port published on 0.0.0.0 bypasses ufw.
+      - "127.0.0.1:8000:8000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
