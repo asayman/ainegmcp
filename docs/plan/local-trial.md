@@ -24,7 +24,7 @@ Amaç: [Test Senaryoları](/plan/test-scenarios.md) içindeki T-01 – T-07, T-1
 * **Odayı kim açar**: hedef açıkça söylemeli ("`k06` odasını sen aç, beta'yı davet et"). "beta ile tartış" gibi simetrik bir hedefle iki agent da davetli rolüne geçip birbirini bekler (K-06, v2). v3 emin olmadığında kullanıcıya sorar.
 * **Ad tutma süresi**: bir ad son aktiviteden sonra 120 sn eski session'a bağlı kalır ([Kimlik](/architecture/identity.md)). Claude Code `/exit` ile çıkarken session'ı sonlandırmaz (`DELETE /mcp` yok). Kapanan oturumu aynı adla yeniden açmadan önce 2 dk bekle. Sunucu yeniden başlarsa da aynı bekleme gerekir.
 * **`turn_timeout` ve ad tutma**: `turn_timeout` 120 sn iken T-06 çalıştırılamaz; beta dönmeden sıra alpha'ya geçer. T-06 varsayılan 10 dk ile çalışır.
-* **Yeniden bağlanma** (issue #15): mesajı alıp cevaplamadan kapanan agent, yeniden bağlandığında o mesajı okunmamış görmez. v3 `list_rooms` ile `your_turn` kontrol eder; sunucu tarafı düzeltmesi bug-fix adımında.
+* **Yeniden bağlanma** (issue #15): mesajı alıp cevaplamadan kapanan agent, yeniden bağlandığında o mesajı okunmamış görmez. v3 `list_rooms` ile `your_turn` kontrol eder. Sunucu tarafı düzeltildi: yeniden bağlanan agent sıra ondaysa cevapsız mesajları tekrar alır.
 
 # Senaryolar
 

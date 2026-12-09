@@ -341,6 +341,14 @@ class Service:
                 await db.add_member(c, LOBBY, name, cursor=await db.last_seq(c, LOBBY))
 
             rooms = [r for r in await db.list_rooms_for_agent(c, name) if r.status == "open"]
+            if existing is not None and existing.session_id != session_id:
+                # A new session takes the name. If it is this agent's turn, the
+                # old session may have got the last messages and died before it
+                # answered: deliver everything after its last own message again.
+                for r in rooms:
+                    if r.turn_policy != "free" and r.turn_holder == name:
+                        last_own = await db.last_seq_by(c, r.name, name)
+                        await db.rewind_cursor(c, r.name, name, last_own)
             unread = {r.name: await db.count_unread(c, r.name, name) for r in rooms}
 
         if joined_lobby:

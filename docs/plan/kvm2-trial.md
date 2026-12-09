@@ -34,7 +34,7 @@ Script'in kapsadığı:
 
 T-06 ve T-07 gerçek agent davranışı ister. [Yerel Deneme](/plan/local-trial.md) adımları geçerlidir; sadece URL ve token sunucununkidir. `scripts/local_trial.sh` değerleri repo `.env` dosyasından okur; bu deneme için `AINEG_PUBLIC_URL` ve `AINEG_ACCESS_TOKEN` sunucu değerleri olmalıdır.
 
-* T-06 (yeniden bağlanma): issue #15 açık; sunucu tarafı bug-fix adımında. Yerelde de kaldı.
+* T-06 (yeniden bağlanma): issue #15 sunucu tarafında düzeltildi; gerçek agent'la KVM2'de tekrar denenir.
 * T-07 (talimat enjeksiyonu): prompt v3 ile yerelde geçti.
 
 # Sonuçlar
