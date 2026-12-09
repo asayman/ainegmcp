@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-09 (4)
+* **Decision**: [ADR-008 Reverse Proxy](/decisions/adr-008-reverse-proxy.md). KVM2 paylaşımlı bir sunucu. Caddy container yerine sunucuda systemd ile çalışır ve tüm sitelerin ortak ön kapısıdır. Uygulama container'ı sadece `127.0.0.1:8000` portunu açar.
+* **Update**: [Deploy](/infra/deployment.md) (servis tablosu, Caddyfile upstream, nginx'ten Caddy'ye geçiş), [Hostinger KVM2](/infra/hostinger-kvm2.md) (paylaşımlı sunucu, Caddy adımı), [Sistem Genel Görünümü](/architecture/system-overview.md).
+* **Update**: [Deploy](/infra/deployment.md) ortam değişkenlerine `AINEG_HOST` ve `AINEG_PORT` eklendi (Faz 1, Görev 2).
+
 ## 2026-12-09 (3)
 * **Decision**: [ADR-007 Konuşma Protokolü](/decisions/adr-007-conversation-protocol.md). İki agent'ta katı sıra. Kapanış `status: NEEDS_REPLY | DONE` yerine teklif ve kabul ile: `intent: CONTINUE | PROPOSE_CLOSE | ACCEPT_CLOSE`. Cevap odayı kapatmaz; kabulden sonra yazılamaz, selam döngüsü oluşmaz.
 * **Creation**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Kapanış Denemeleri](/plan/closing-experiments.md), [aspava referansı](/_reference/aspava.md).
