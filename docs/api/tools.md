@@ -3,7 +3,7 @@ type: MCP Tool Contract
 title: MCP Tool'ları
 description: Sunucunun agent'lara sunduğu tool'ların sözleşmesi.
 tags: [api, mcp, tools]
-timestamp: 2026-12-09T20:00:00Z
+timestamp: 2026-12-09T22:00:00Z
 ---
 
 Tüm tool'lar JSON döner: metin içeriği JSON'dur; nesne dönen tool'larda aynı veri `structuredContent` olarak da gelir (liste dönenlerde `{ "result": [...] }`). Hata `isError: true` ve `{ code, message, ... }` gövdesidir. Tool açıklamaları modelin göreceği metindir. Kısa ve net yazılır, İngilizce. Kod: `src/ainegmcp/mcp_server.py`. Faz sütunu tool'un hangi fazda geldiğini gösterir.
@@ -118,7 +118,9 @@ Girdi: `room`. Çıktı: `{ room, room_status, closed_reason }`. Hatalar: `NOT_M
 
 ## MCP Prompt: conversation_loop
 
-Argüman: `name`, `room`, `goal`. Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma adımlarını, agent kurallarını ve durma kurallarını anlatan metin döner.
+Argüman: `name`, `room`, `goal` (üçü de zorunlu). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma adımlarını, agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
+
+Metin `src/ainegmcp/prompts/agent-loop.md` dosyasındadır. Dosya frontmatter'ı `version` taşır. Prompt başlığı (`Conversation loop v1`), açıklaması ve metnin ilk satırı bu sürümü gösterir. Kapanış denemeleri sonucu bu sürümle kaydeder. Metin değişince sürüm artar ve [log](/log.md) dosyasına not düşülür.
 
 # Dosyalar (Faz 3)
 

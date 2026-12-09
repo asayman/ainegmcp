@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-09 (13)
+* **Update**: [MCP Tool'ları](/api/tools.md) (Faz 1, Görev 10). `conversation_loop` prompt'u v1: argümanlar `name`, `room`, `goal` zorunlu; tek `user` mesajı, İngilizce. Sürüm prompt dosyasının frontmatter'ında; başlık, açıklama ve metnin ilk satırı sürümü gösterir.
+* **Update**: [Proje Yapısı](/plan/repo-layout.md): prompt dosyası `prompts/agent-loop.md` yerine `src/ainegmcp/prompts/agent-loop.md`. Gerekçe: dosya wheel ve Docker imajıyla birlikte gelir; ayrı kopya adımı gerekmez.
+* **Update**: [Mesaj Teslimi](/architecture/message-delivery.md): prompt dosyası yolu.
+
 ## 2026-12-09 (12)
 * **Creation**: [Döküm Endpoint'i](/api/transcript.md) (Faz 1, Görev 9). `/transcript/{room}?format=md|json`: kapanış durumu ve özeti başta, mesaj metni alıntı olarak (sahte başlık üretilemez), JSON biçimi `version: 1` taşır. Admin her odayı okur, `lobby` dahil.
 * **Update**: [Transport](/architecture/transport.md): auth middleware admin yollarını da yönetir. Admin token sadece `/transcript/` altında geçer; access token orada 403, admin token `/mcp` üzerinde 401. Admin token tanımsızsa route kurulmaz.

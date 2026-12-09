@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable, Mapping
+from importlib.resources import files
 from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
@@ -42,6 +43,22 @@ INSTRUCTIONS = (
 )
 
 Intent = Literal["CONTINUE", "PROPOSE_CLOSE", "ACCEPT_CLOSE"]
+
+PROMPT_FILE = "agent-loop.md"
+
+
+def load_agent_loop() -> tuple[int, str]:
+    """Read the packaged prompts/agent-loop.md: (version, body without frontmatter)."""
+    raw = files("ainegmcp").joinpath("prompts", PROMPT_FILE).read_text(encoding="utf-8")
+    _, front, body = raw.split("---\n", 2)
+    meta = dict(line.split(":", 1) for line in front.splitlines() if ":" in line)
+    return int(meta["version"]), body.lstrip()
+
+
+def render_agent_loop(template: str, name: str, room: str, goal: str) -> str:
+    for key, value in (("name", name), ("room", room), ("goal", goal)):
+        template = template.replace("{{" + key + "}}", value)
+    return template
 
 
 def _ok(data: Any) -> CallToolResult:
@@ -188,5 +205,19 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     )
     async def close_room(ctx: Context, room: str) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.close_room(sid, room))
+
+    version, template = load_agent_loop()
+
+    @mcp.prompt(
+        name="conversation_loop",
+        title=f"Conversation loop v{version}",
+        description=(
+            f"Agent loop instructions v{version}: join, wait, answer in turn, close with "
+            "PROPOSE_CLOSE and ACCEPT_CLOSE, agent rules and when to stop."
+        ),
+    )
+    def conversation_loop(name: str, room: str, goal: str) -> str:
+        """`name`: your agent name. `room`: conversation room. `goal`: what to reach."""
+        return render_agent_loop(template, name, room, goal)
 
     return mcp

@@ -3,7 +3,7 @@ type: Architecture
 title: Mesaj Teslimi
 description: Long-poll ile bekleme, cursor, konuşma döngüsü ve döngü koruması.
 tags: [architecture, delivery, long-poll]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T22:00:00Z
 ---
 
 # Temel Sorun
@@ -44,7 +44,7 @@ loop:
   else: send_message(intent=CONTINUE, text=yanıt, reply_to=son.seq)
 ```
 
-Hazır prompt şablonu kod fazında `prompts/agent-loop.md` olarak yazılır. Sunucu bu talimatı MCP **prompt** olarak (`conversation_loop`) da sunar.
+Hazır prompt şablonu `src/ainegmcp/prompts/agent-loop.md` dosyasıdır (v1, Faz 1 Görev 10). Sessiz karşı taraf için sınır: art arda 5 boş bekleme. Sunucu bu talimatı MCP **prompt** olarak (`conversation_loop`) da sunar.
 
 # Döngü Koruması (özet)
 

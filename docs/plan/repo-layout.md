@@ -3,7 +3,7 @@ type: Repository Layout
 title: Proje Yapısı
 description: Kod fazında oluşturulacak klasör düzeni.
 tags: [plan, repo]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T22:00:00Z
 ---
 
 ```
@@ -22,8 +22,8 @@ ainegmcp/
 │   ├── files.py             # Dosya servisi: ticket, depolama, metin çıkarma, kota
 │   ├── hub.py               # Oda başına asyncio.Condition
 │   ├── db.py                # SQLite erişimi
-│   └── migrations/          # NNNN_*.sql, PRAGMA user_version ile sırayla uygulanır
-├── prompts/agent-loop.md
+│   ├── migrations/          # NNNN_*.sql, PRAGMA user_version ile sırayla uygulanır
+│   └── prompts/agent-loop.md  # conversation_loop prompt metni, paketle gelir
 ├── tests/
 ├── deploy/
 │   ├── Caddyfile
