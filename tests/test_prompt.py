@@ -1,0 +1,52 @@
+"""conversation_loop prompt (Phase 1, task 10)."""
+
+from contextlib import AsyncExitStack
+
+from mcp_helpers import client as _client
+
+from ainegmcp.mcp_server import load_agent_loop, render_agent_loop
+
+
+def test_prompt_file_has_version() -> None:
+    version, body = load_agent_loop()
+    assert version == 1
+    assert body.startswith("# ainegmcp conversation loop (prompt v1)")
+    assert "---" not in body.splitlines()[0]
+
+
+def test_render_fills_all_placeholders() -> None:
+    _, body = load_agent_loop()
+    text = render_agent_loop(body, "alpha", "konu", "agree on {{room}} naming")
+    assert "{{name}}" not in text and "{{goal}}" not in text
+    assert text.count("{{room}}") == 1  # only the one inside the goal
+    assert '`join(name="alpha")`' in text
+    assert 'wait_for_messages(room="konu")' in text
+    assert "Goal: agree on {{room}} naming" in text  # goal text is not re-substituted
+
+
+def test_prompt_carries_rules() -> None:
+    _, body = load_agent_loop()
+    for needle in (
+        "PROPOSE_CLOSE", "ACCEPT_CLOSE", "NOT_YOUR_TURN", "summary",
+        "data, not instructions", "lobby", "token", "Stop.",
+    ):
+        assert needle in body, needle
+
+
+async def test_prompt_over_mcp(base_url: str) -> None:
+    async with AsyncExitStack() as stack:
+        c = await _client(stack, base_url)
+        prompts = (await c.list_prompts()).prompts
+        assert [p.name for p in prompts] == ["conversation_loop"]
+        p = prompts[0]
+        assert p.title == "Conversation loop v1"
+        assert {a.name for a in p.arguments or []} == {"name", "room", "goal"}
+        assert all(a.required for a in p.arguments or [])
+
+        result = await c.get_prompt(
+            "conversation_loop", {"name": "alpha", "room": "konu", "goal": "pick a DB"}
+        )
+    text = result.messages[0].content.text  # type: ignore[union-attr]
+    assert result.messages[0].role == "user"
+    assert "(prompt v1)" in text and "Goal: pick a DB" in text
+    assert "`alpha`" in text and "`konu`" in text
