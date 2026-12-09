@@ -52,11 +52,15 @@ async def _set_last_seen(d: Database, name: str, seconds_ago: int) -> None:
         await c.execute("UPDATE agents SET last_seen = ? WHERE name = ?", (stamp, name))
 
 
-async def _until_waiting(hub: Hub, key: str) -> None:
-    for _ in range(200):
+async def _until_waiting(hub: Hub, key: str, timeout_s: float = 5) -> None:
+    """Poll by wall time: the waiter reaches the hub only after aiosqlite thread
+    round trips, which can take many loop passes on a slow CI runner."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_s
+    while loop.time() < deadline:
         if hub.waiters(key):
             return
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.005)
     raise AssertionError(f"nobody waits on {key}")
 
 

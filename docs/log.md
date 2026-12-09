@@ -5,6 +5,7 @@
 * **Creation**: `.github/workflows/ci.yml`: her push (`main`) ve PR'da `uv sync --frozen` ve `uv run pytest`.
 * **Update**: [Proje Yapısı](/plan/repo-layout.md): `.github/workflows/ci.yml`.
 * **Fix**: Davet sistem mesajında konudan sonra nokta eksikti (issue #10). Konu zaten `.`, `!` ya da `?` ile bitiyorsa nokta eklenmez.
+* **Fix**: `tests/test_service.py` `_until_waiting` döngü sayısı yerine süreyle (5 sn) bekler. CI runner'ında 200 döngü yetmedi ve test düştü.
 * **Note**: Entegrasyon testindeki konuşmalar `uv run pytest tests/test_integration.py -rP` ile Markdown döküm olarak görünür.
 
 ## 2026-12-09 (13)
