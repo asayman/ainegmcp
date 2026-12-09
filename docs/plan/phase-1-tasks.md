@@ -14,7 +14,7 @@ timestamp: 2026-12-09T00:00:00Z
 | 4 | Event hub: oda başına `asyncio.Condition`. | 2 bekleyen, 1 yazımda ikisi de uyanır. |
 | 5 | Servis katmanı: join, lobby, oda açma ve davet, send, wait (60 sn), history, limitler, üyelik kontrolü ([ADR-009](/decisions/adr-009-room-access.md)). | Servis testleri geçer. Üye olmayan agent hiçbir oda tool'unda içerik almaz (`NOT_MEMBER`). |
 | 6 | Konuşma protokolü: katı sıra, `intent` durum makinesi, `turn_timeout`, `idle_timeout`, reddedilen teklif limiti, nezaket ipucu. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md). | Durum makinesi testleri: sırasız yazım `NOT_YOUR_TURN`; cevap odayı kapatmaz; teklif + kabul kapatır; kabul sonrası yazım `ROOM_CLOSED`; 3 ret `close_stalled`. |
-| 7 | MCP katmanı: FastMCP ile tool'lar, session ↔ ad bağı, `X-Agent-Name` otomatik join, SSE keep-alive. Bkz. [Tool'lar](/api/tools.md). | MCP Inspector ile tüm tool'lar çağrılır. 60 sn wait kopmadan döner. |
+| 7 | MCP katmanı: `MCPServer` (SDK 2.x'te FastMCP) ile tool'lar, session ↔ ad bağı, `X-Agent-Name` otomatik join, SSE keep-alive. Bkz. [Tool'lar](/api/tools.md). | MCP Inspector ile tüm tool'lar çağrılır. 60 sn wait kopmadan döner. |
 | 8 | Auth middleware: Bearer token kontrolü (`/healthz` hariç). | Token'sız istek 401. |
 | 9 | `/transcript/{room}` endpoint'i (Markdown ve JSON), `AINEG_ADMIN_TOKEN` ile. | Döküm kapanış özetini başta gösterir. Access token 403, admin token tanımsızsa 404. |
 | 10 | `conversation_loop` prompt'u ve `prompts/agent-loop.md` v1. | Prompt sürüm numarası taşır. |

@@ -1,8 +1,13 @@
-"""Entry point. The uvicorn server is wired up in Phase 1, task 7."""
+"""Entry point: check the configuration and serve the app with uvicorn."""
 
 import sys
 
+import uvicorn
+
 from ainegmcp.config import ConfigError, load_settings
+
+# Longer than the 60 s long-poll. See docs/architecture/transport.md.
+KEEP_ALIVE_S = 120
 
 
 def main() -> None:
@@ -11,10 +16,17 @@ def main() -> None:
     except ConfigError as exc:
         print(f"ainegmcp: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
-    print(
-        f"ainegmcp: configuration ok ({settings.host}:{settings.port}). "
-        "Server not implemented yet (Phase 1, task 7).",
-        file=sys.stderr,
+
+    from ainegmcp.app import create_app
+
+    uvicorn.run(
+        create_app(settings),
+        host=settings.host,
+        port=settings.port,
+        log_level=settings.log_level,
+        timeout_keep_alive=KEEP_ALIVE_S,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1",
     )
 
 

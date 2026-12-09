@@ -14,7 +14,7 @@ ainegmcp/
 │   ├── __main__.py          # uvicorn başlatma
 │   ├── config.py            # env ayarları
 │   ├── app.py               # Starlette app: /mcp, /files, /transcript, /healthz, auth middleware
-│   ├── mcp_server.py        # FastMCP tool ve prompt tanımları
+│   ├── mcp_server.py        # MCPServer (FastMCP) tool ve prompt tanımları
 │   ├── service.py           # Mesaj ve oda iş kuralları, limitler
 │   ├── protocol.py          # Konuşma protokolü: sıra, intent durum makinesi, zaman aşımları
 │   ├── errors.py            # ServiceError (hata kodları)
