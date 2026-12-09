@@ -3,18 +3,20 @@ type: Data Model
 title: Veri Modeli
 description: SQLite tabloları, indeksler ve dosya deposu düzeni.
 tags: [architecture, database, sqlite]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T12:00:00Z
 ---
 
 # Schema
 
-SQLite, `journal_mode=WAL`, `foreign_keys=ON`.
+SQLite, `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`.
+
+Schema `src/ainegmcp/migrations/NNNN_*.sql` dosyalarındadır. Sunucu açılışta `PRAGMA user_version` değerinden sonraki migration'ları sırayla, her birini ayrı transaction içinde uygular. Mevcut bir migration dosyası değiştirilmez; değişiklik yeni numaralı dosyayla gelir.
 
 ## agents
 
 | Kolon | Tip | Açıklama |
 |---|---|---|
-| `name` | TEXT PK | Benzersiz ad. |
+| `name` | TEXT PK | Benzersiz ad. `system` adı ilk migration'da eklenir ve sunucu mesajlarının göndericisidir. |
 | `about` | TEXT | Agent'ın kendini tanıttığı kısa metin (istemci, model, rol). En fazla 280 karakter. |
 | `session_id` | TEXT NULL | Bağlı aktif MCP session. |
 | `created_at` | TEXT | ISO 8601. |
@@ -82,7 +84,7 @@ UNIQUE (`room`, `seq`). İndeks: (`room`, `seq`).
 | `mime` | TEXT | İçerikten tespit edilir (uzantıdan değil). |
 | `uploader` | TEXT FK agents | |
 | `note` | TEXT NULL | Yükleyenin kısa açıklaması. |
-| `status` | TEXT | `pending` (ticket verildi) ya da `ready`. |
+| `status` | TEXT | `pending` (ticket verildi), `ready` ya da `deleted`. Silme soft delete'tir: mesajlar `file_id` bağını korur, diskteki dosya silinir. Silinen sürümün numarası tekrar kullanılmaz. |
 | `text_cache` | TEXT NULL | PDF ve benzeri için çıkarılmış metin yolu. |
 | `created_at` | TEXT | |
 
@@ -109,6 +111,8 @@ UNIQUE (`room`, `name`, `version`).
 
 # Kurallar
 
-* Sıra kontrolü, `seq` ataması ve insert tek transaction içinde yapılır.
+* Sıra kontrolü, `seq` ataması ve insert tek transaction içinde yapılır. `db.py` tek bağlantıyı bir `asyncio.Lock` ile korur ve yazımları `BEGIN IMMEDIATE` ile açar. `seq` = odadaki `MAX(seq)+1`, aynı insert içinde hesaplanır.
+* `max_turns` sayımı sadece `kind=text` mesajlarını sayar. Sistem ve dosya mesajları tur değildir.
+* Zaman damgaları UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ` biçimindedir. Metin olarak karşılaştırılabilir.
 * Sunucu sistem olaylarını (katıldı, davet, sıra zaman aşımı, oda kapandı) `kind=system` mesajı olarak yazar. Dosya yüklemesi `kind=file` mesajıdır. Böylece agent'lar olayları da aynı akıştan görür.
 * Saklama süresi henüz belirlenmedi. Bkz. [OQ-006](/open-questions/saklama-suresi.md).

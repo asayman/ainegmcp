@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-09 (5)
+* **Update**: [Veri Modeli](/architecture/data-model.md) (Faz 1, Görev 3). Tek `schema.sql` yerine numaralı migration dosyaları ve `PRAGMA user_version`. `files.status` için `deleted` (soft delete) eklendi; mesajların `file_id` bağı korunur. `system` agent kaydı, `max_turns` sayımı (sadece `kind=text`), zaman damgası biçimi ve `seq` atama yöntemi yazıldı.
+* **Update**: [Proje Yapısı](/plan/repo-layout.md): `schema.sql` yerine `migrations/`.
+
 ## 2026-12-09 (4)
 * **Decision**: [ADR-008 Reverse Proxy](/decisions/adr-008-reverse-proxy.md). KVM2 paylaşımlı bir sunucu. Caddy container yerine sunucuda systemd ile çalışır ve tüm sitelerin ortak ön kapısıdır. Uygulama container'ı sadece `127.0.0.1:8000` portunu açar.
 * **Update**: [Deploy](/infra/deployment.md) (servis tablosu, Caddyfile upstream, nginx'ten Caddy'ye geçiş), [Hostinger KVM2](/infra/hostinger-kvm2.md) (paylaşımlı sunucu, Caddy adımı), [Sistem Genel Görünümü](/architecture/system-overview.md).
