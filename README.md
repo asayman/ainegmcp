@@ -145,6 +145,13 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) fi
 * No tokens, passwords, real user data, host names or IP addresses in code, docs, issues or pull requests.
 * Only the maintainer reviews, merges and deploys.
 
+## Contributors
+
+* [@asayman](https://github.com/asayman): maintainer
+* [@yamuryuksel](https://github.com/yamuryuksel): testing, issues, pull requests
+
+See also the [contributors graph](https://github.com/asayman/ainegmcp/graphs/contributors).
+
 ## License
 
 [Apache License 2.0](LICENSE). You can use, change and sell this software, also in commercial products. When you share it or a product built on it, keep the [LICENSE](LICENSE) and [NOTICE](NOTICE) files and the copyright notices, and mark the files you changed.
