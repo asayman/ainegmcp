@@ -13,8 +13,10 @@ See docs/decisions/adr-010-session-protocol.md.
 Auth: `BearerAuth` checks the shared access token on every HTTP request
 except `/healthz`. It is the outermost middleware, so a request without the
 token gets 401 before any MCP handling (docs/architecture/transport.md).
+`/transcript/` paths take the admin token instead; the access token gets 403.
+Without `AINEG_ADMIN_TOKEN` the transcript route is not mounted (404).
 
-`/transcript` (task 9) and file routes (Phase 3) come later.
+File routes (Phase 3) come later.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ainegmcp import transcript
 from ainegmcp.config import Settings
 from ainegmcp.db import Database
 from ainegmcp.hub import Hub
@@ -47,41 +50,63 @@ PROTOCOL_HEADER = b"mcp-protocol-version"
 MAX_PROBE_BODY = 64 * 1024
 AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
+ADMIN_PREFIX = "/transcript/"
 
 
 class BearerAuth:
-    """Require `Authorization: Bearer <AINEG_ACCESS_TOKEN>` on HTTP requests.
+    """Require `Authorization: Bearer <token>` on HTTP requests.
 
     Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
     Paths in `public_paths` need no token. Non-HTTP scopes (lifespan) pass.
+    With an admin token, paths under `ADMIN_PREFIX` take only that token
+    (access token: 403); every other path takes only the access token.
     """
 
     def __init__(
-        self, app: ASGIApp, token: str, public_paths: frozenset[str] = PUBLIC_PATHS
+        self,
+        app: ASGIApp,
+        token: str,
+        admin_token: str | None = None,
+        public_paths: frozenset[str] = PUBLIC_PATHS,
     ) -> None:
         self.app = app
         self.token = token.encode("utf-8")
+        self.admin_token = admin_token.encode("utf-8") if admin_token else None
         self.public_paths = public_paths
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"] in self.public_paths:
             await self.app(scope, receive, send)
             return
-        if self._authorized(scope):
+        credentials = self._credentials(scope)
+        if self.admin_token is not None and scope["path"].startswith(ADMIN_PREFIX):
+            if _matches(credentials, self.admin_token):
+                await self.app(scope, receive, send)
+                return
+            if _matches(credentials, self.token):
+                body = {"code": "FORBIDDEN", "message": "This route needs the admin token."}
+                await JSONResponse(body, status_code=403)(scope, receive, send)
+                return
+        elif _matches(credentials, self.token):
             await self.app(scope, receive, send)
             return
-        body = {"code": "UNAUTHORIZED", "message": "Missing or invalid access token."}
+        body = {"code": "UNAUTHORIZED", "message": "Missing or invalid token."}
         headers = {"WWW-Authenticate": "Bearer"}
         await JSONResponse(body, status_code=401, headers=headers)(scope, receive, send)
 
-    def _authorized(self, scope: Scope) -> bool:
+    @staticmethod
+    def _credentials(scope: Scope) -> bytes | None:
         values = [v for k, v in scope["headers"] if k == AUTH_HEADER]
         if len(values) != 1:
-            return False
+            return None
         scheme, _, credentials = values[0].partition(b" ")
         if scheme.lower() != b"bearer":
-            return False
-        return hmac.compare_digest(credentials.strip(), self.token)
+            return None
+        return credentials.strip()
+
+
+def _matches(credentials: bytes | None, token: bytes) -> bool:
+    return credentials is not None and hmac.compare_digest(credentials, token)
 
 
 class HandshakeOnly:
@@ -186,10 +211,38 @@ async def healthz(_: Request) -> Response:
     return JSONResponse({"status": "ok"})
 
 
+TRANSCRIPT_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+def _transcript_route(runtime: Runtime) -> Any:
+    async def transcript_view(request: Request) -> Response:
+        fmt = request.query_params.get("format", "md")
+        if fmt not in ("md", "json"):
+            body = {"code": "INVALID_ARGUMENT", "message": "format must be md or json."}
+            return JSONResponse(body, status_code=400)
+        room = request.path_params["room"]
+        found = await transcript.load(runtime.get_service().db, room)
+        if found is None:
+            body = {"code": "ROOM_NOT_FOUND", "message": f"No room named {room!r}."}
+            return JSONResponse(body, status_code=404)
+        if fmt == "json":
+            return JSONResponse(transcript.to_json(found), headers=TRANSCRIPT_HEADERS)
+        return Response(
+            transcript.to_markdown(found),
+            media_type="text/markdown; charset=utf-8",
+            headers=TRANSCRIPT_HEADERS,
+        )
+
+    return transcript_view
+
+
 def create_app(settings: Settings) -> Starlette:
     runtime = Runtime(settings)
     mcp = build_mcp(runtime.get_service, lifespan=runtime.lifespan)
     mcp.custom_route("/healthz", methods=["GET"])(healthz)
+    admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
+    if admin_token is not None:
+        mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         json_response=False,  # SSE: sse-starlette pings every 15 s during long waits
@@ -198,6 +251,8 @@ def create_app(settings: Settings) -> Starlette:
     )
     app.add_middleware(HandshakeOnly)
     # Added last, so it runs first: no token, no MCP handling.
-    app.add_middleware(BearerAuth, token=settings.access_token.get_secret_value())
+    app.add_middleware(
+        BearerAuth, token=settings.access_token.get_secret_value(), admin_token=admin_token
+    )
     app.state.runtime = runtime
     return app

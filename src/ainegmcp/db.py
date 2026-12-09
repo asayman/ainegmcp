@@ -504,6 +504,12 @@ async def messages_after(
     return [_message(r) for r in await _all(conn, sql, params)]
 
 
+async def all_messages(conn: Conn, room: str) -> list[Message]:
+    """Every message in the room, oldest first. For the transcript."""
+    rows = await _all(conn, "SELECT * FROM messages WHERE room = ? ORDER BY seq", (room,))
+    return [_message(r) for r in rows]
+
+
 async def recent_messages(
     conn: Conn, room: str, *, limit: int = 50, before_seq: int | None = None
 ) -> list[Message]:

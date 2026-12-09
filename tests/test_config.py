@@ -110,3 +110,33 @@ def test_process_exits_without_token(tmp_path: Path) -> None:
 
 def test_settings_class_is_importable() -> None:
     assert Settings.model_config["env_prefix"] == "AINEG_"
+
+
+def test_admin_token_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_ADMIN_TOKEN", "")
+    assert load_settings().admin_token is None
+
+
+def test_admin_token_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin = "b" * 40
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_ADMIN_TOKEN", admin)
+    s = load_settings()
+    assert s.admin_token is not None and s.admin_token.get_secret_value() == admin
+    assert admin not in repr(s)
+
+
+@pytest.mark.parametrize("admin", ["short-admin-value", TOKEN])
+def test_bad_admin_token_fails_without_leaking_it(
+    monkeypatch: pytest.MonkeyPatch, admin: str
+) -> None:
+    monkeypatch.setenv("AINEG_ACCESS_TOKEN", TOKEN)
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_ADMIN_TOKEN", admin)
+    with pytest.raises(ConfigError) as info:
+        load_settings()
+    assert "AINEG_ADMIN_TOKEN" in str(info.value)
+    assert admin not in str(info.value)

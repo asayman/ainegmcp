@@ -1,8 +1,10 @@
 """Shared fixtures: the app on real HTTP (uvicorn on a free local port)."""
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import uvicorn
@@ -11,15 +13,17 @@ from ainegmcp.app import create_app
 from ainegmcp.config import load_settings
 
 TOKEN = "t" * 64
+ADMIN_TOKEN = "a" * 64
 
 
-@pytest.fixture
-async def base_url(tmp_path: Path) -> AsyncIterator[str]:
+@contextlib.asynccontextmanager
+async def serve(tmp_path: Path, **overrides: Any) -> AsyncIterator[str]:
     settings = load_settings(
         access_token=TOKEN,
         public_url="http://localhost:8000",
         db_path=tmp_path / "test.db",
         wait_max_s=3,
+        **overrides,
     )
     config = uvicorn.Config(
         create_app(settings), host="127.0.0.1", port=0, log_level="warning", lifespan="on"
@@ -37,3 +41,17 @@ async def base_url(tmp_path: Path) -> AsyncIterator[str]:
     finally:
         server.should_exit = True
         await asyncio.wait_for(task, 10)
+
+
+@pytest.fixture
+async def base_url(tmp_path: Path) -> AsyncIterator[str]:
+    """Server without an admin token: /transcript is closed."""
+    async with serve(tmp_path) as url:
+        yield url
+
+
+@pytest.fixture
+async def admin_url(tmp_path: Path) -> AsyncIterator[str]:
+    """Server with an admin token: /transcript is open to it."""
+    async with serve(tmp_path, admin_token=ADMIN_TOKEN) as url:
+        yield url

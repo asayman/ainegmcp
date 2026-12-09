@@ -46,7 +46,7 @@ mcp.<ip-tireli>.sslip.io {
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `AINEG_ACCESS_TOKEN` | (zorunlu) | Paylaşılan erişim token'ı. `openssl rand -hex 32`. |
-| `AINEG_ADMIN_TOKEN` | (yok) | `/transcript` için ayrı token. Tanımlı değilse döküm route'u kapalı. Access token'dan farklı, en az 32 karakter. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
+| `AINEG_ADMIN_TOKEN` | (yok) | `/transcript` için ayrı token. Tanımlı değilse döküm route'u kapalı. Access token'dan farklı, en az 32 karakter; aynıysa ya da kısaysa süreç başlamaz. Boş değer tanımsız sayılır. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
 | `AINEG_PUBLIC_URL` | (zorunlu) | Ticket URL'lerinin tabanı, örn. `https://mcp.<ip-tireli>.sslip.io`. |
 | `AINEG_HOST` | `127.0.0.1` | Dinlenen adres. Docker imajında `0.0.0.0`; dışarıya sadece compose'taki `127.0.0.1:8000` açılır. |
 | `AINEG_PORT` | `8000` | |

@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-09 (12)
+* **Creation**: [Döküm Endpoint'i](/api/transcript.md) (Faz 1, Görev 9). `/transcript/{room}?format=md|json`: kapanış durumu ve özeti başta, mesaj metni alıntı olarak (sahte başlık üretilemez), JSON biçimi `version: 1` taşır. Admin her odayı okur, `lobby` dahil.
+* **Update**: [Transport](/architecture/transport.md): auth middleware admin yollarını da yönetir. Admin token sadece `/transcript/` altında geçer; access token orada 403, admin token `/mcp` üzerinde 401. Admin token tanımsızsa route kurulmaz.
+* **Update**: [Deploy](/infra/deployment.md): `AINEG_ADMIN_TOKEN` access token ile aynıysa ya da 32 karakterden kısaysa süreç başlamaz; boş değer tanımsız sayılır.
+* **Update**: [Proje Yapısı](/plan/repo-layout.md): `transcript.py`.
+
 ## 2026-12-09 (11)
 * **Update**: Faz 1, Görev 8 (auth middleware). [Transport](/architecture/transport.md): auth kuralları yazıldı. `/healthz` dışındaki her HTTP isteği (bilinmeyen yollar dahil) Bearer token ister. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` görmez. 401 yanıtı `WWW-Authenticate: Bearer` ve `UNAUTHORIZED` gövdesi taşır. Token sabit zamanlı karşılaştırılır.
 
