@@ -504,15 +504,34 @@ async def messages_after(
     return [_message(r) for r in await _all(conn, sql, params)]
 
 
-async def recent_messages(conn: Conn, room: str, *, limit: int = 50) -> list[Message]:
-    """The last `limit` messages, oldest first (for history)."""
+async def recent_messages(
+    conn: Conn, room: str, *, limit: int = 50, before_seq: int | None = None
+) -> list[Message]:
+    """The last `limit` messages (below `before_seq` if given), oldest first."""
+    sql = "SELECT * FROM messages WHERE room = ?"
+    params: list[Any] = [room]
+    if before_seq is not None:
+        sql += " AND seq < ?"
+        params.append(before_seq)
+    params.append(limit)
     rows = await _all(
-        conn,
-        "SELECT * FROM (SELECT * FROM messages WHERE room = ? ORDER BY seq DESC LIMIT ?) "
-        "ORDER BY seq",
-        (room, limit),
+        conn, f"SELECT * FROM ({sql} ORDER BY seq DESC LIMIT ?) ORDER BY seq", params
     )
     return [_message(r) for r in rows]
+
+
+async def count_unread(conn: Conn, room: str, agent: str) -> int:
+    """Messages after the agent's cursor that the agent did not send."""
+    row = await _one(
+        conn,
+        """
+        SELECT count(*) FROM messages m JOIN members mb ON mb.room = m.room
+        WHERE m.room = ? AND mb.agent = ? AND m.seq > mb.cursor AND m.sender != ?
+        """,
+        (room, agent, agent),
+    )
+    assert row is not None
+    return int(row[0])
 
 
 async def last_seq(conn: Conn, room: str) -> int:
@@ -624,6 +643,17 @@ async def list_files(conn: Conn, room: str) -> list[FileRecord]:
         (room,),
     )
     return [_file(r) for r in rows]
+
+
+async def count_file_names(conn: Conn, room: str) -> int:
+    """Distinct names with at least one ready version (`file_count` of list_rooms)."""
+    row = await _one(
+        conn,
+        "SELECT count(DISTINCT name) FROM files WHERE room = ? AND status = 'ready'",
+        (room,),
+    )
+    assert row is not None
+    return int(row[0])
 
 
 async def room_usage_bytes(conn: Conn, room: str) -> int:

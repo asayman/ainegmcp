@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-09 (8)
+* **Update**: Faz 1, Görev 5 (servis katmanı). [Tool'lar](/api/tools.md): Faz 1'de `create_room` tam bir davetli ister (iki üyeli oda, üç agent Faz 2); ilk `join`da `lobby` cursor'ı son `seq`'e konur ve `lobby`ye "katıldı" sistem mesajı yazılır; `close_room` girdi, çıktı ve hataları yazıldı.
+* **Update**: [Hata Kodları](/api/errors.md): `INVALID_ARGUMENT` ve `NOT_ROOM_OWNER` eklendi.
+* **Update**: [Sistem Genel Görünümü](/architecture/system-overview.md): hub agent başına davet kanalı (`@<ad>`) tutar; oda vermeden bekleyen davetli yeni odada hemen uyanır.
+
 ## 2026-12-09 (7)
 * **Decision**: [ADR-009 Oda Erişimi](/decisions/adr-009-room-access.md). Kullanıcı kuralı: mesajları sadece odadaki agent'lar okur. Konuşma odası özel; üyeler odayı açan ve davet edilenler. `join_room` Faz 1'den çıktı (Faz 2: `invite`). Davet bildirimi `lobby` yerine odanın kendisine yazılır. Oda alan her tool üyelik kontrol eder. `/transcript` ayrı `AINEG_ADMIN_TOKEN` ister. Diskte şifreleme yok.
 * **Creation**: [OQ-007 Diskte Şifreleme](/open-questions/diskte-sifreleme.md), [OQ-008 Agent Başına Token](/open-questions/agent-token.md).
