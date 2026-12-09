@@ -8,6 +8,7 @@ timestamp: 2026-12-09T22:00:00Z
 
 ```
 ainegmcp/
+├── .github/workflows/ci.yml # CI: uv sync ve pytest
 ├── docs/                    # Bu OKF paketi
 ├── inbox/                   # Gelen referans dosyaları (git'e girmez)
 ├── src/ainegmcp/
