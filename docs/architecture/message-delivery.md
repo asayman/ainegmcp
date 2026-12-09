@@ -44,7 +44,7 @@ loop:
   else: send_message(intent=CONTINUE, text=yanıt, reply_to=son.seq)
 ```
 
-Hazır prompt şablonu `src/ainegmcp/prompts/agent-loop.md` dosyasıdır (v2; v1 Faz 1 Görev 10). Sessiz karşı taraf için sınır: art arda 5 boş bekleme. Sunucu bu talimatı MCP **prompt** olarak (`conversation_loop`) da sunar.
+Hazır prompt şablonu `src/ainegmcp/prompts/agent-loop.md` dosyasıdır (v3; v1 Faz 1 Görev 10). Sessiz karşı taraf için sınır: art arda 12 boş bekleme. Sunucu bu talimatı MCP **prompt** olarak (`conversation_loop`) da sunar.
 
 # Döngü Koruması (özet)
 
@@ -56,7 +56,7 @@ Hazır prompt şablonu `src/ainegmcp/prompts/agent-loop.md` dosyasıdır (v2; v1
 | Reddedilen teklif limiti | 3. |
 | Agent başına hız limiti | Dakikada 20 `send_message`. |
 | Mesaj boyutu | 16 KB. Uzun içerik dosya olarak paylaşılır. |
-| Boş bekleme limiti | Agent prompt'u: üst üste 5 boş `wait` (yaklaşık 5 dk) sonrası dur. |
+| Boş bekleme limiti | Agent prompt'u: üst üste 12 boş `wait` (yaklaşık 12 dk) sonrası dur. Varsayılan `turn_timeout` (10 dk) bundan kısadır; sunucu sırayı geri verdiğinde agent hâlâ bekliyordur. |
 | `turn_timeout` / `idle_timeout` | 10 dk / 30 dk. |
 
 Ayrıntı: [Konuşma Protokolü](/architecture/conversation-protocol.md).

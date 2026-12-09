@@ -95,7 +95,7 @@ class VirtualAgent:
         return await self.loop()
 
     async def accept_invite(self) -> dict[str, Any]:
-        """Prompt start, steps 3-4: wait without `room` until the invite arrives
+        """Prompt start, steps 5-6: wait without `room` until the invite arrives
         (the room may not exist yet), then act on that result directly."""
         while True:
             res = await self.wait(room=None)
@@ -117,8 +117,8 @@ async def _run(
         ca = await client(stack, base, **{"X-Agent-Name": "alpha"})
         cb = await client(stack, base)
         await ok(cb, "join", name="beta", about="virtual agent")
-        assert "(prompt v2)" in await _prompt_text(ca, "alpha")
-        assert "(prompt v2)" in await _prompt_text(cb, "beta")
+        assert "(prompt v3)" in await _prompt_text(ca, "alpha")
+        assert "(prompt v3)" in await _prompt_text(cb, "beta")
 
         alpha = VirtualAgent(ca, "alpha", alpha_steps, summary="alpha summary")
         beta = VirtualAgent(cb, "beta", beta_steps, summary="beta summary")

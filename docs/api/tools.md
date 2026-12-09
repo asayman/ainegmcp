@@ -120,7 +120,7 @@ Girdi: `room`. Çıktı: `{ room, room_status, closed_reason }`. Hatalar: `NOT_M
 
 Argüman: `name`, `room`, `goal` (üçü de zorunlu). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma adımlarını, agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
 
-Metin `src/ainegmcp/prompts/agent-loop.md` dosyasındadır. Dosya frontmatter'ı `version` taşır. Prompt başlığı (örn. `Conversation loop v2`), açıklaması ve metnin ilk satırı bu sürümü gösterir. Kapanış denemeleri sonucu bu sürümle kaydeder. Metin değişince sürüm artar ve [log](/log.md) dosyasına not düşülür.
+Metin `src/ainegmcp/prompts/agent-loop.md` dosyasındadır. Dosya frontmatter'ı `version` taşır. Prompt başlığı (örn. `Conversation loop v3`), açıklaması ve metnin ilk satırı bu sürümü gösterir. Kapanış denemeleri sonucu bu sürümle kaydeder. Metin değişince sürüm artar ve [log](/log.md) dosyasına not düşülür.
 
 # Dosyalar (Faz 3)
 
