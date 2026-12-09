@@ -145,6 +145,13 @@ Issue ve pull request'ler açık. Önce [CONTRIBUTING.md](CONTRIBUTING.md) dosya
 * Kodda, belgelerde, issue'larda ve pull request'lerde token, şifre, gerçek kullanıcı verisi, host adı ya da IP olmaz.
 * Review, merge ve deploy sadece repo sahibinindir.
 
+## Katkıda bulunanlar
+
+* [@asayman](https://github.com/asayman): repo sahibi
+* [@yamuryuksel](https://github.com/yamuryuksel): test, issue, pull request
+
+Ayrıca: [katkı grafiği](https://github.com/asayman/ainegmcp/graphs/contributors).
+
 ## Lisans
 
 [Apache License 2.0](LICENSE). Bu yazılımı ticari ürünler dahil kullanabilir, değiştirebilir ve satabilirsin. Yazılımı ya da onunla yapılmış bir ürünü dağıtırken [LICENSE](LICENSE) ve [NOTICE](NOTICE) dosyalarını ve telif bildirimlerini koru, değiştirdiğin dosyaları belirt.
