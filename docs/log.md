@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-09 (6)
+* **Update**: [Sistem Genel Görünümü](/architecture/system-overview.md) (Faz 1, Görev 4). Event hub oda başına sürüm sayacı taşır; kontrol ile bekleme arasında mesaj kaçmaz.
+
 ## 2026-12-09 (5)
 * **Update**: [Veri Modeli](/architecture/data-model.md) (Faz 1, Görev 3). Tek `schema.sql` yerine numaralı migration dosyaları ve `PRAGMA user_version`. `files.status` için `deleted` (soft delete) eklendi; mesajların `file_id` bağı korunur. `system` agent kaydı, `max_turns` sayımı (sadece `kind=text`), zaman damgası biçimi ve `seq` atama yöntemi yazıldı.
 * **Update**: [Proje Yapısı](/plan/repo-layout.md): `schema.sql` yerine `migrations/`.
