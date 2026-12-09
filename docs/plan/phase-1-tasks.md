@@ -21,5 +21,5 @@ timestamp: 2026-12-09T00:00:00Z
 | 11 | Entegrasyon testi: MCP Python client ile iki sanal agent konuşur ve kapanır. | CI'da geçer. |
 | 12 | `scripts/closing_report.py`: JSON dökümden kapanış ölçümleri. Bkz. [Kapanış Denemeleri](/plan/closing-experiments.md). | Örnek dökümde doğru sayılar. |
 | 13 | Yerel deneme: iki Claude Code oturumu, `localhost`. | T-01 – T-07 ve K-01 – K-06 elle geçer. |
-| 14 | Docker imajı ve compose, Caddy ile KVM2 deploy. Bkz. [Deploy](/infra/deployment.md). | KVM2 üzerinde T-01 – T-07 geçer. |
+| 14 | Docker imajı ve compose, nginx → Caddy geçişi (ADR-008), KVM2 deploy. Bkz. [Deploy](/infra/deployment.md). | KVM2 üzerinde T-01 – T-07 geçer. |
 | 15 | İstemci doğrulama: Antigravity ve Gemini CLI ile K-07. | [OQ-004](/open-questions/istemci-destegi.md) kapanır. |

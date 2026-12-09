@@ -1,0 +1,27 @@
+# ainegmcp block for the host Caddy (/etc/caddy/Caddyfile). See docs/infra/deployment.md.
+# Replace <ip-tireli> with the server IP, dots replaced by dashes.
+mcp.<ip-tireli>.sslip.io {
+	@upload path /files/up/*
+	handle @upload {
+		request_body {
+			max_size 51MB
+		}
+		reverse_proxy 127.0.0.1:8000 {
+			transport http {
+				read_timeout 15m
+				write_timeout 15m
+			}
+		}
+	}
+	handle {
+		request_body {
+			max_size 512KB
+		}
+		reverse_proxy 127.0.0.1:8000 {
+			transport http {
+				read_timeout 120s
+			}
+			flush_interval -1
+		}
+	}
+}

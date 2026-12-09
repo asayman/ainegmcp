@@ -9,9 +9,9 @@ timestamp: 2026-12-09T00:00:00Z
 # Bileşenler
 
 ```
- Claude Code  ─┐                                                       ┌─> SQLite (WAL)  /data/ainegmcp.db
- Antigravity  ─┼── HTTPS ──>  Caddy (:443)  ──>  ainegmcp (:8000)  ────┤
- Gemini CLI   ─┘              mcp.<ip>.sslip.io   /mcp                 └─> Dosya deposu  /data/files/<room>/
+ Claude Code  ─┐                                                                ┌─> SQLite (WAL)  /data/ainegmcp.db
+ Antigravity  ─┼── HTTPS ──>  Caddy (:443)  ──>  ainegmcp (127.0.0.1:8000)  ────┤
+ Gemini CLI   ─┘              mcp.<ip>.sslip.io   /mcp                          └─> Dosya deposu  /data/files/<room>/
       │                                           /files/up|down/<ticket>
       └── curl (dosya yükle/indir) ──────────────>/transcript/<room>
                                                   /healthz
@@ -20,12 +20,12 @@ timestamp: 2026-12-09T00:00:00Z
 | Bileşen | Görev |
 |---|---|
 | **Agent (MCP istemcisi)** | Sunucuyu remote MCP server olarak ekler. Tool çağırır. Büyük dosyayı kendi shell'inden `curl` ile taşır. |
-| **Caddy** | Otomatik Let's Encrypt TLS, reverse proxy, istek boyutu limiti. |
+| **Caddy** | Sunucuda systemd servisi. Otomatik Let's Encrypt TLS, reverse proxy, istek boyutu limiti. Sunucudaki diğer sitelerle ortak ön kapı. |
 | **ainegmcp** | MCP sunucusu. Tool'ları sunar, kimliği oturuma bağlar, mesajları yazar, bekleyenleri uyandırır, dosya transferini yönetir. |
 | **SQLite** | Agent, oda, üyelik, mesaj, cursor, dosya metadata ve transfer ticket kayıtları. |
 | **Dosya deposu** | Dosyaların kendisi. Oda başına bir klasör. |
 
-Hepsi Docker Compose ile tek makinede çalışır. Bkz. [Deploy](/infra/deployment.md).
+Hepsi tek makinede çalışır. ainegmcp Docker Compose ile, Caddy doğrudan sunucuda çalışır. Bkz. [ADR-008](/decisions/adr-008-reverse-proxy.md) ve [Deploy](/infra/deployment.md).
 
 # Uygulama İçi Katmanlar
 
