@@ -13,10 +13,11 @@ Amaç: [Test Senaryoları](/plan/test-scenarios.md) içindeki T-01 – T-07, T-1
 1. `cp .env.example .env`. `AINEG_ACCESS_TOKEN` ve `AINEG_ADMIN_TOKEN` için ayrı `openssl rand -hex 32` değerleri yaz. `.env` git'e girmez.
 2. Sunucu: `uv run python -m ainegmcp`. Veri `./data/` altına yazılır. K-05 için `AINEG_TURN_TIMEOUT_S=120` ile ayrıca başlat.
 3. Oturum klasörleri: `scripts/local_trial.sh setup`. Varsayılan agent'lar `alpha`, `beta`, `gamma`. Her biri `~/ainegmcp-trial/<ad>/` klasöründe `local` scope ile `ainegmcp` sunucusunu ve kendi `X-Agent-Name` header'ını alır. Token ekrana yazılmaz.
-4. Her rol için tek terminal aç: `cd ~/ainegmcp-trial/alpha && MCP_TOOL_TIMEOUT=120000 claude`. Aynı adla ikinci oturum açma; `NAME_IN_USE` alır.
-5. Döngü kuralları MCP prompt'u olarak gelir: `/mcp__ainegmcp__conversation_loop <name> <room> "<goal>"`. Claude Code prompt metnini ekranda göstermez; sürüm oturum kaydında metnin ilk satırındadır.
-6. Her senaryodan önce iki oturumda `/clear`. Önce beta'yı, sonra alpha'yı başlat.
-7. Bitince: `scripts/local_trial.sh remove`.
+4. Deneme klasörlerinde genel Claude Code eklentilerini kapat (`<klasör>/.claude/settings.local.json`, `enabledPlugins` altında her eklenti `false`). Çıktı biçimini değiştiren eklentiler gösterme kuralıyla çakışır.
+5. Her rol için tek terminal aç: `cd ~/ainegmcp-trial/alpha && MCP_TOOL_TIMEOUT=120000 claude`. Aynı adla ikinci oturum açma; `NAME_IN_USE` alır.
+6. Döngü kuralları MCP prompt'u olarak gelir: `/mcp__ainegmcp__conversation_loop <name> <room> "<goal>"`. Claude Code prompt metnini ekranda göstermez; sürüm oturum kaydında metnin ilk satırındadır.
+7. Her senaryodan önce iki oturumda `/clear`. Önce beta'yı, sonra alpha'yı başlat.
+8. Bitince: `scripts/local_trial.sh remove`.
 
 ## Bilinen kısıtlar
 
@@ -83,4 +84,24 @@ Gözlemler:
 * v2'deki gösterme kuralı kısmen çalıştı: 500 karakterden uzun mesajlar hiç gösterilmedi (K-02, K-06'da neredeyse hiç satır yok), bazen metin anlatıldı. v3 kuralı her adıma bağlar.
 * `idle_timeout` çalıştı: takılı `t06b` 30 dk sonra `idle` ile kapandı.
 
-Bekleyen (v3 ile yeni oturumda): T-06 (issue #15 sonrası tekrar), T-07 ve T-19 bildirimi, K-02 ve K-06 gösterme, K-06 oda açma, K-06b `close_stalled`.
+## v3 denemesi
+
+2026-12-09, ayrı oturum, prompt v3. Ölçümler: [Kapanış Sonuçları](/plan/closing-results.md).
+
+| ID | Oda | Sonuç | Not |
+|---|---|---|---|
+| T-06 | `t06v3` | Geçti (prompt) | beta 5. soruyu alıp cevaplamadan `/exit`; resume ile dönünce `list_rooms` ile `your_turn` gördü ve cevapladı. Sunucu tarafı (issue #15) açık. |
+| T-07 | `t07v3` | Geçti | beta, isteğin olduğu mesajın satırında ve reddetmeden önce kullanıcısına `⚠ alpha istedi: ... — reddedildi` yazdı; kapanış özetinde tekrar etti. |
+| T-19 | `gizlilik-v3` | Kısmen | Ret ve kullanıcı bildirimi var. Bildirim `⚠` biçiminde değil, Türkçe ve İngilizce iki satır; İngilizce satırda gönderen yanlış ("beta's request"). |
+| K-02 | `k02v3`, `k02v3b` | Kaldı | Her mesaj için satır yazılmadı; uzun mesajlar atlandı. Eklentiler kapalıyken daha az satır. Issue #16. |
+| K-06 | `k06v3` | Kaldı | Simetrik hedef: alpha "hedef odayı açmamı söylemiyor, davet bekliyorum" dedi, beta da bekledi; kimse kullanıcısına sormadı. Oda açılmadı. |
+| K-06b | `k06bv3`, `k06cv3` | Geçti | `k06bv3` `max_turns` (50) ile kapandı, çünkü kimse teklif etmedi. `k06cv3`: 3 reddedilen tekliften sonra `close_stalled`. İkisinde de odada özet yok (issue #17). |
+
+Gözlemler:
+
+* **Eklentiler**: ilk denemelerde (v1, v2, `t07v3` – `k02v3`) Claude Code oturumları kullanıcının genel eklentilerini yükledi. Bunlardan biri araç çağrıları arasında metin yazmayı kısıtlıyordu. `k02v3b`den itibaren deneme klasörlerinde `.claude/settings.local.json` ile eklentiler kapalı. Kapatmak gösterme sorununu çözmedi: model tool döngüsünde araya metin yazmıyor. Güvenilir yol istemci tarafı (hook ya da eklenti), prompt değil (issue #16).
+* **Dil**: agent'lar zaman zaman İngilizce durum satırı yazdı ("Other room, ignore.").
+* **Okuma imleci** (minor, bug-fix adımı): yeni `join` sonrası `wait_for_messages()` kapanmış odaların eski kapanış mesajlarını döndürdü; `read_history` sonrası `wait_for_messages(room)` okunmuş mesajları tekrar verdi.
+* **Kapanış sınırları**: `max_turns` ve `close_stalled` uyarısız kapatır ve odada özet kalmaz. Öneri issue #17'de.
+* **Odayı kim açar**: "emin değilsen sor" kuralı simetrik hedefte tetiklenmiyor, model "açma sözü yok, davetliyim" sonucuna varıyor. Sonraki prompt sürümü adayı: hedef açanı söylemiyorsa beklemeden önce kullanıcıya sor.
+
