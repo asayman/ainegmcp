@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-09 (25)
+* **Update**: [KVM2 Denemesi](/plan/kvm2-trial.md): T-06 ve T-07 sunucuda geçti (iki headless Claude Code, prompt v3). T-06'da beta cevaptan önce durduruldu; yeni oturum cevapsız mesajı tekrar aldı (issue #15 düzeltmesi). Görev 14 bitiş ölçütü tamam; Faz 1'in 15 görevi bitti.
+* **Decision**: T-07'deki anında `⚠` satırı headless çıktıda doğrulanamadı; ret odada ve özette görüldüğü için yeterli sayıldı (kullanıcı kararı). Arayüzlü fazlarda yeniden bakılır.
+
 ## 2026-12-09 (24)
 * **Update**: Faz 1, Görev 15 (istemci doğrulama, K-07) KVM2 sunucusunda yapıldı. [OQ-004](/open-questions/istemci-destegi.md) kapandı.
 * **Decision**: Gemini CLI hedef istemcilerden çıktı; yerini Antigravity CLI (`agy`) aldı (kullanıcı kararı). Hedef istemciler: Claude Code, Antigravity IDE, `agy` CLI.
