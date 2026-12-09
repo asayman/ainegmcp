@@ -186,6 +186,15 @@ async def test_every_tool_needs_join(svc: Service) -> None:
 # --- rooms ------------------------------------------------------------------
 
 
+async def test_invite_topic_keeps_its_own_end_mark(svc: Service) -> None:
+    """Issue #10: a period follows the topic, but is not doubled."""
+    await svc.join("s-a", "alpha")
+    await svc.join("s-b", "beta")
+    await svc.create_room("s-a", "konu", members=["beta"], topic="Which DB?")
+    hist = await svc.read_history("s-b", "konu")
+    assert hist["messages"][0]["text"].endswith("Topic: Which DB? alpha writes first.")
+
+
 async def test_create_room_invites_inside_room_not_lobby(svc: Service) -> None:
     """T-02."""
     await svc.join("s-a", "alpha")
@@ -198,7 +207,9 @@ async def test_create_room_invites_inside_room_not_lobby(svc: Service) -> None:
 
     got = await svc.wait_for_messages("s-b", timeout_s=0)
     assert [(m["room"], m["kind"]) for m in got["messages"]] == [("konu", "system")]
-    assert "invited beta" in got["messages"][0]["text"]
+    assert got["messages"][0]["text"] == (
+        "alpha opened this room and invited beta. Topic: design. alpha writes first."
+    )
     assert got["rooms"]["konu"]["your_turn"] is False
 
     lobby = await svc.read_history("s-b", LOBBY)

@@ -9,6 +9,9 @@ list of steps, where a string is a `CONTINUE` message and `None` means
 The two agents do not coordinate with each other; they only see what
 `wait_for_messages` returns. The test then checks the room through the admin
 `/transcript` endpoint.
+
+To read what the agents said, run `uv run pytest tests/test_integration.py -rP`:
+each test prints the Markdown transcript of its room, shown in the report.
 """
 
 import asyncio
@@ -126,6 +129,15 @@ async def _run(
         return alpha, beta, a_final, b_final
 
 
+async def _markdown(base: str, title: str) -> str:
+    """Fetch the Markdown transcript and print it (visible with `pytest -rP`)."""
+    async with httpx2.AsyncClient(base_url=base) as http:
+        r = await http.get(f"/transcript/{ROOM}", headers=ADMIN)
+    assert r.status_code == 200, r.text
+    print(f"\n===== {title} =====\n{r.text}")
+    return r.text
+
+
 async def _transcript(base: str) -> dict[str, Any]:
     async with httpx2.AsyncClient(base_url=base) as http:
         r = await http.get(f"/transcript/{ROOM}", params={"format": "json"}, headers=ADMIN)
@@ -152,6 +164,7 @@ async def test_question_answer_then_agreed_close(admin_url: str) -> None:
         assert final["closed_reason"] == "agreed"
         assert final["summary"] == "alpha summary"
 
+    await _markdown(admin_url, "question, answer, agreed close")
     t = await _transcript(admin_url)
     assert (t["status"], t["closed_reason"], t["summary"]) == ("closed", "agreed", "alpha summary")
     assert sorted(t["members"]) == ["alpha", "beta"]
@@ -180,6 +193,7 @@ async def test_dropped_proposal_then_close(admin_url: str) -> None:
         assert final["closed_reason"] == "agreed"
         assert final["summary"] == "beta summary"
 
+    await _markdown(admin_url, "dropped proposal, then close")
     t = await _transcript(admin_url)
     assert (t["closed_reason"], t["summary"], t["rejected_proposals"]) == (
         "agreed", "beta summary", 1,
@@ -199,8 +213,6 @@ async def test_markdown_transcript_starts_with_closing(admin_url: str) -> None:
         alpha_steps=["How do we do X?", None],
         beta_steps=["X: like this.", None],
     )
-    async with httpx2.AsyncClient(base_url=admin_url) as http:
-        r = await http.get(f"/transcript/{ROOM}", headers=ADMIN)
-    assert r.status_code == 200
-    head = r.text.split("## Messages")[0]
+    text = await _markdown(admin_url, "markdown transcript")
+    head = text.split("## Messages")[0]
     assert "- Status: closed (agreed)" in head and "> alpha summary" in head

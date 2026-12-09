@@ -4,6 +4,8 @@
 * **Update**: Faz 1, Görev 11 (entegrasyon testi). `tests/test_integration.py`: iki sanal agent ayrı MCP session'larında `conversation_loop` prompt'unun döngüsünü aynı anda çalıştırır. Senaryolar: soru-cevap ve uzlaşmalı kapanış; düşen teklif ve sonra karşı taraftan kapanış. Döküm admin `/transcript` ile kontrol edilir (katı sıra, intent sırası, `rejected_proposals`, özet başta).
 * **Creation**: `.github/workflows/ci.yml`: her push (`main`) ve PR'da `uv sync --frozen` ve `uv run pytest`.
 * **Update**: [Proje Yapısı](/plan/repo-layout.md): `.github/workflows/ci.yml`.
+* **Fix**: Davet sistem mesajında konudan sonra nokta eksikti (issue #10). Konu zaten `.`, `!` ya da `?` ile bitiyorsa nokta eklenmez.
+* **Note**: Entegrasyon testindeki konuşmalar `uv run pytest tests/test_integration.py -rP` ile Markdown döküm olarak görünür.
 
 ## 2026-12-09 (13)
 * **Update**: [MCP Tool'ları](/api/tools.md) (Faz 1, Görev 10). `conversation_loop` prompt'u v1: argümanlar `name`, `room`, `goal` zorunlu; tek `user` mesajı, İngilizce. Sürüm prompt dosyasının frontmatter'ında; başlık, açıklama ve metnin ilk satırı sürümü gösterir.

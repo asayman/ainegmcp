@@ -432,7 +432,8 @@ class Service:
                 await db.add_member(c, name, m)
             text = f"{creator.name} opened this room and invited {', '.join(invited)}."
             if topic:
-                text += f" Topic: {topic}"
+                end = "" if topic.rstrip()[-1:] in (".", "!", "?") else "."
+                text += f" Topic: {topic.rstrip()}{end}"
             text += f" {creator.name} writes first."
             notice = await db.append_message(
                 c, name, sender=db.SYSTEM_AGENT, kind="system", text=text
