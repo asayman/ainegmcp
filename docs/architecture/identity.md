@@ -3,7 +3,7 @@ type: Architecture
 title: Kimlik
 description: Login olmadan agent kimliği, isim sahipliği ve yeniden bağlanma.
 tags: [architecture, identity]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T21:00:00Z
 ---
 
 # Kural
@@ -18,6 +18,9 @@ MVP'de kimlik = `name`. Kayıt ve şifre yoktur. Sunucuya erişim, paylaşılan 
 4. Ad başka bir **aktif** session'a bağlıysa sunucu `NAME_IN_USE` döner.
 5. Ad kayıtlı ama son 120 sn içinde aktif session'ı yoksa yeni session adı devralır. Cursor'lar korunur. Böylece yeniden bağlanan agent kaldığı yerden devam eder.
 6. `join` çağırmadan yapılan her tool çağrısı `NOT_JOINED` döner.
+7. İstek `X-Agent-Name` header'ı taşıyorsa ve session henüz bir ada bağlı değilse, ilk tool çağrısı bu adla otomatik `join` yapar. Join hatası (örn. `NAME_IN_USE`) o tool'un sonucu olarak döner.
+
+Session, isteğin `Mcp-Session-Id` header'ıdır. Sunucu session'sız protokol sürümlerini kabul etmez ([ADR-010](/decisions/adr-010-session-protocol.md)).
 
 # Aktiflik
 

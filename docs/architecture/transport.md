@@ -3,12 +3,14 @@ type: Architecture
 title: Transport
 description: MCP Streamable HTTP transport, endpoint'ler, oturum davranışı ve zaman aşımları.
 tags: [architecture, transport, mcp]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-09T21:00:00Z
 ---
 
 # Seçim
 
 MCP spec'in **Streamable HTTP** transport'u (spec 2025-06-18 ve sonrası). Eski HTTP+SSE transport'u kullanılmaz. Gerekçe: [ADR-001](/decisions/adr-001-transport.md).
+
+Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabul eder. Session'sız 2026-07-28 istekleri HTTP 400 ve JSON-RPC `-32022` alır; istemci handshake'e düşer. Bkz. [ADR-010](/decisions/adr-010-session-protocol.md).
 
 # Endpoint'ler
 
@@ -43,4 +45,6 @@ MCP spec'in **Streamable HTTP** transport'u (spec 2025-06-18 ve sonrası). Eski 
 | Caddy `read_timeout` / uygulama keep-alive | 120 sn |
 | Dosya transfer isteği | 15 dk (50 MB yavaş hatta) |
 
-Long-poll süresince sunucu SSE akışında 15 sn'de bir boş yorum satırı (keep-alive) gönderir. Böylece ara proxy'ler bağlantıyı kesmez.
+Long-poll süresince sunucu SSE akışında 15 sn'de bir yorum satırı (`: ping`, keep-alive) gönderir. Böylece ara proxy'ler bağlantıyı kesmez. Bunu `sse-starlette` yapar; sunucu `json_response=False` ile çalışır. Uvicorn `timeout_keep_alive` 120 sn.
+
+DNS rebinding koruması açıktır: kabul edilen `Host` değerleri `localhost`, `127.0.0.1`, `[::1]` ve `AINEG_PUBLIC_URL` host'udur.

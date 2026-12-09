@@ -347,6 +347,12 @@ class Service:
             await self.hub.notify(LOBBY)
         return {"name": name, "rooms": [r.name for r in rooms], "unread": unread}
 
+    async def session_agent(self, session_id: str) -> str | None:
+        """The agent name bound to the session, or None. Does not touch last_seen."""
+        async with self.db.read() as c:
+            agent = await db.get_agent_by_session(c, session_id)
+        return agent.name if agent else None
+
     async def leave(self, session_id: str) -> dict[str, Any]:
         async with self.db.transaction() as c:
             agent = await self._current(c, session_id)

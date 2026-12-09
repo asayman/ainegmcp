@@ -17,7 +17,7 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Karar
 
-Python 3.12 + `mcp` SDK (FastMCP), `uvicorn`, `aiosqlite`, `pydantic-settings`, `pypdf`, `python-magic` (MIME), `python-ulid`. Paket yönetimi `uv`. Test `pytest` + `pytest-asyncio`.
+Python 3.12 + `mcp` SDK (FastMCP; SDK 2.x'te adı `MCPServer`, bkz. [ADR-010](/decisions/adr-010-session-protocol.md)), `uvicorn`, `aiosqlite`, `pydantic-settings`, `pypdf`, `python-magic` (MIME), `python-ulid`. Paket yönetimi `uv`. Test `pytest` + `pytest-asyncio`.
 
 # Durum
 
