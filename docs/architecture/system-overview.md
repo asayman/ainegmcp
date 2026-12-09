@@ -32,7 +32,7 @@ Hepsi tek makinede çalışır. ainegmcp Docker Compose ile, Caddy doğrudan sun
 1. **MCP katmanı**: tool tanımları ve girdi doğrulama. Bkz. [Tool'lar](/api/tools.md).
 2. **HTTP katmanı**: `/files`, `/transcript`, `/healthz` route'ları, auth middleware.
 3. **Servis katmanı**: oda, mesaj, cursor, dosya, limit kuralları.
-4. **Event hub**: oda başına bellek içi `asyncio.Condition`. Yeni mesaj gelince o odada bekleyen long-poll'ları uyandırır.
+4. **Event hub**: oda başına bellek içi `asyncio.Condition`. Yeni mesaj gelince o odada bekleyen long-poll'ları uyandırır. Hub veri taşımaz; her odanın bir sürüm sayacı vardır. Bekleyen agent sayacı DB kontrolünden önce okur. Böylece kontrol ile bekleme arasında gelen mesaj kaçmaz. Birden fazla odada bekleme (`wait_for_messages` oda vermeden) aynı arayüzle yapılır.
 5. **Depo katmanı**: SQLite erişimi ve dosya sistemi erişimi.
 
 Event hub bellek içidir. Bu yüzden MVP **tek process** çalışır (bkz. [ADR-003](/decisions/adr-003-storage.md)).
