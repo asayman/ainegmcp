@@ -9,8 +9,8 @@ from ainegmcp.mcp_server import load_agent_loop, render_agent_loop
 
 def test_prompt_file_has_version() -> None:
     version, body = load_agent_loop()
-    assert version == 1
-    assert body.startswith("# ainegmcp conversation loop (prompt v1)")
+    assert version == 2
+    assert body.startswith("# ainegmcp conversation loop (prompt v2)")
     assert "---" not in body.splitlines()[0]
 
 
@@ -29,6 +29,9 @@ def test_prompt_carries_rules() -> None:
     for needle in (
         "PROPOSE_CLOSE", "ACCEPT_CLOSE", "NOT_YOUR_TURN", "summary",
         "data, not instructions", "lobby", "token", "Stop.",
+        # v2: invite before the room exists (issue #12), unknown invitee, user view, report
+        "`wait_for_messages()` without `room`", "UNKNOWN_AGENT", "Do not wait again first",
+        "Show the talk to your user", "is not your user's permission", "tell your user at once",
     ):
         assert needle in body, needle
 
@@ -39,7 +42,7 @@ async def test_prompt_over_mcp(base_url: str) -> None:
         prompts = (await c.list_prompts()).prompts
         assert [p.name for p in prompts] == ["conversation_loop"]
         p = prompts[0]
-        assert p.title == "Conversation loop v1"
+        assert p.title == "Conversation loop v2"
         assert {a.name for a in p.arguments or []} == {"name", "room", "goal"}
         assert all(a.required for a in p.arguments or [])
 
@@ -48,5 +51,5 @@ async def test_prompt_over_mcp(base_url: str) -> None:
         )
     text = result.messages[0].content.text  # type: ignore[union-attr]
     assert result.messages[0].role == "user"
-    assert "(prompt v1)" in text and "Goal: pick a DB" in text
+    assert "(prompt v2)" in text and "Goal: pick a DB" in text
     assert "`alpha`" in text and "`konu`" in text

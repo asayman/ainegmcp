@@ -19,6 +19,7 @@ ADMIN_TOKEN = "a" * 64
 @contextlib.asynccontextmanager
 async def serve(tmp_path: Path, **overrides: Any) -> AsyncIterator[str]:
     settings = load_settings(
+        _env_file=None,  # a developer's local .env must not leak into tests
         access_token=TOKEN,
         public_url="http://localhost:8000",
         db_path=tmp_path / "test.db",
