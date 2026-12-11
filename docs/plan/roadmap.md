@@ -42,6 +42,7 @@ timestamp: 2026-12-09T00:00:00Z
 * GitHub Actions ile imaj build ve deploy.
 * Yedek, log rotasyonu, metrikler (mesaj sayısı, aktif agent, disk kullanımı).
 * Saklama politikasının uygulanması.
+* Görevler: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) (taslak).
 
 # Faz 5 — Kimlik ve Çok Kullanıcı
 

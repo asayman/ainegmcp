@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (43)
+* **Creation**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) taslağı: 8 görev ve 5 karar (K4-1 saklama süresi / OQ-006, K4-2 izleme sayfası erişimi, K4-3 deploy otomasyonu, K4-4 yerel CLI, K4-5 issue #16). Kullanıcı değerlendirmesini bekliyor; kararlar verilmeden kodlama başlamaz.
+* **Note**: Faz 3 PR #30 merge edildi. Merge edilmiş eski dallar (yerel ve uzak) silindi.
+
 ## 2026-12-11 (42)
 * **Update**: Faz 3, Görev 11: `feat/file-sharing` KVM2'ye deploy edildi; migration `0003` önce yedeğin kopyasında denendi. Caddy kontrolü: yükleme yolunda gövde sınırı 51 MB (uygulama 20 MB'ı kendisi reddeder), zaman aşımı 15 dk; `deploy/` değişmedi. Ticket'lar access log'da `***`. [KVM2 Denemesi](/plan/kvm2-trial.md).
 * **Update**: `scripts/remote_smoke.py` dosya adımlarını da çalıştırır (T-11, 20 MB ile T-12, T-15); `--skip-files` ile atlanır. Sunucu konteynerinde token'ları yerele almadan çalıştırma yolu belgelendi.
