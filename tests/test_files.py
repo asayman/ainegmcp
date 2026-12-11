@@ -1019,11 +1019,11 @@ async def test_cleanup_drops_old_files(tmp_path: Path) -> None:
         req = await s.request_upload("s-a", "konu", "spec.pdf", len(pdf))
         spec = await s.receive_upload(_token(req), _body(pdf), len(pdf))
         stale = await s.request_upload("s-a", "konu", "never.bin", 5)  # body never came
-        for f, days in ((old, 8), (spec, 30), (stale, 8), (new, 6)):
+        for f, days in ((old, 8), (spec, 30), (stale, 8), (new, 5)):
             await _age(s, str(f["file_id"]), days)
 
         out = await s.cleanup()
-        assert out == {"files": 2, "pending": 1, "tickets": 1}  # spec's used ticket
+        assert out == {"files": 2, "pending": 1, "tickets": 1, "rooms": 0, "warned": 0}
         files = await s.list_files("s-b", "konu")
         assert [(f["name"], f["version"], f["versions"]) for f in files] == [("plan.md", 2, 1)]
         folder = tmp_path / "files" / "konu"
@@ -1037,7 +1037,7 @@ async def test_cleanup_drops_old_files(tmp_path: Path) -> None:
         with pytest.raises(ServiceError) as exc:
             await s.receive_upload(_token(stale), _body(b"12345"), 5)
         assert exc.value.code == "TICKET_INVALID"
-        assert await s.cleanup() == {"files": 0, "pending": 0, "tickets": 0}
+        assert await s.cleanup() == {"files": 0, "pending": 0, "tickets": 0, "rooms": 0, "warned": 0}
     finally:
         await s.db.close()
 

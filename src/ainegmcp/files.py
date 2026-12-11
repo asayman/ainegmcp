@@ -10,6 +10,7 @@ import hashlib
 import logging
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -175,6 +176,14 @@ class FileStore:
 
     def exists(self, room: str, file_id: str) -> bool:
         return self.path(room, file_id).is_file()
+
+    def delete_room(self, room: str) -> bool:
+        """Remove the room folder with everything in it. False if it was not there."""
+        folder = self.path(room, "0" * 26).parent
+        if not folder.is_dir():
+            return False
+        shutil.rmtree(folder)
+        return True
 
     def delete(self, room: str, file_id: str) -> bool:
         """Remove the bytes and any extracted text. False if the bytes were not there."""

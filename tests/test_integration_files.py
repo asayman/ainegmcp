@@ -227,7 +227,7 @@ async def test_two_agents_share_files(admin_url: str, tmp_path: Path) -> None:
             "conversation_loop", {"name": "alpha", "room": ROOM, "goal": "review the plan"}
         )
         text = prompt.messages[0].content.text  # type: ignore[union-attr]
-        assert "(prompt v6)" in text and f"~/ainegmcp_gelen/{ROOM}/<name>" in text
+        assert "(prompt v7)" in text and f"~/ainegmcp_gelen/{ROOM}/<name>" in text
 
         homes = {n: tmp_path / f"home-{n}" for n in ("alpha", "beta")}
         for h in homes.values():

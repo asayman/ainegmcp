@@ -1,9 +1,9 @@
 ---
 type: Runbook
 title: KVM2 Denemesi
-description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1 Görev 14, Faz 2 Görev 8, Faz 3 Görev 11).
+description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1 Görev 14, Faz 2 Görev 8, Faz 3 Görev 11, Faz 4 Görev 8).
 tags: [plan, testing, deploy, kvm2]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 Amaç: [Faz 1 İş Listesi](/plan/phase-1-tasks.md) Görev 14 bitiş ölçütü. KVM2 üzerinde T-01 – T-07, T-16, T-17 geçer. Senaryolar: [Test Senaryoları](/plan/test-scenarios.md).
@@ -130,3 +130,32 @@ Bulgular:
 * Headless Claude Code, `Bash(mkdir:*)` ve `Bash(curl:*)` izinli olsa da `~/ainegmcp_gelen/...` altına yazan indirme komutunu reddetti: çalışma klasörü dışına yazma ayrı izin ister. Agent dosyayı kendi geçici klasörüne indirdi. Etkileşimli oturumda kullanıcıya sorulur; headless için `--add-dir ~/ainegmcp_gelen` gerekir.
 * Headless Claude Code'da anında `⚠` satırı çıktıda görülmedi (T-07 ile aynı); ret odada ve kapanış özetinde yazıldı. `agy` satırı yazdı.
 * Agent'lar yükleme öncesi dosyayı kendiliğinden gömülü talimat için kontrol etti. Bu, prompt'un istemediği ama zararsız bir davranış.
+
+# Faz 4: İzleme ve Saklama
+
+## Deploy (2026-12-12)
+
+* Deploy öncesi DB online backup ile `backup/pre-phase4.db` dosyasına yedeklendi (600).
+* `feat/monitoring` dalı `git archive` ile gönderildi, imaj yeniden kuruldu. Caddyfile değişmedi: genel blokta `flush_interval -1` SSE için yeterli; 120 sn `read_timeout` 15 sn ping ile aşılmaz.
+* Migration `0004` önce yedeğin `scripts/restore_backup.py` ile açılan kopyasında, yeni imajla denendi: `user_version` 4, `integrity_check` ok, 276 mesaj korundu, her kapalı odaya `closed_at` yazıldı (en eski 2026-12-09).
+* Deploy sonrası `/healthz` `{"status":"ok"}`, canlı DB şema 4, mesaj sayısı aynı.
+
+## Faz 4 Sonuçları
+
+| Kontrol | Tarih | Sonuç | Not |
+|---|---|---|---|
+| `remote_smoke.py` | 2026-12-12 | Geçti | healthz, T-01 – T-05, T-11, T-12, T-15 – T-17, 60 sn long-poll. 20 MB yükleme ve indirme ~0.3 sn (sunucu içinden public URL'e). |
+| `/metrics` | 2026-12-12 | Geçti | Token'sız 401, access token 403, admin 200. JSON'da oda, mesaj, agent, dosya, disk ve son temizlik var; metin ve ad yok. |
+| `/watch` giriş | 2026-12-12 | Geçti | Oturumsuz 303 → `/watch/login`; yanlış token 401; doğru token 303 ve cookie `HttpOnly; Secure; SameSite=Strict; Path=/watch; Max-Age=43200`; sıkı CSP; `watch.css` ve `watch.js` 200; çıkıştan sonra 303. |
+| `/watch` canlı | 2026-12-12 | Geçti | Headless Chrome public URL'den giriş yaptı ve `watch-live-<n>` odasını açtı. Üç script agent `to` ile sırayla yazdı; her mesaj ~0.03 sn içinde yenilemesiz sayfada göründü. Kapanış teklifi, iki kabul, kapanış özeti ve silinme tarihi de sayfada. |
+| Gerçek agent'larla izleme | 2026-12-12 | Geçti | Kullanıcı tarayıcıdan admin girişi yaptı ve `canli-1` odasını canlı izledi: iki etkileşimli Claude Code (`alpha`, `beta`), prompt v7, 6 tur, `agreed`. Mesajlar, `kime` bilgisi, kapanış etiketleri ve `notes.md` sayfada yenilemesiz göründü; kullanıcı dosyayı sayfadan indirdi. Temizlik adımında `alpha` dosyayı indirdi ve "hedef dosyanın odada kalması" diyerek silmedi; `beta` kabul etti. Prompt v7 saklamaya izin verir; dosya 7 gün sonra politikayla silinir. |
+| Saklama | 2026-12-12 | Açık | Sunucu `.env` dosyasında saklama ayarı yok, varsayılanlar geçerli: dosya ve kapalı oda 7 gün. İlk temizlik silme yapmadı (`purged` 0): kapalı odaların hepsi 7 günden yeni. |
+
+## Eski Deneme Odaları
+
+Deneme odaları (`smoke-*`, `smokef-*`, `files-kvm*`, `t06-kvm`, `t07-kvm`, `design*`, `k17*`) elle silinmedi. Saklama politikası onları kapanışlarından 7 gün sonra siler: ilk silme 2026-12-16'da (2026-12-09'da kapanan odalar), sonuncusu 2026-12-19'da. Oda kaydı, üyeler ve kapanış özeti kalır. `/metrics` içindeki `rooms.purged` sayısı bunu gösterir.
+
+## Issue #16
+
+İzleme sayfası K4-5 kararındaki çözümü verdi: kullanıcı odadaki her mesajı, kime yazıldığını ve kapanışı tarayıcıda canlı izler. Agent'ın her mesajı kendi kullanıcısına yazması artık gerekmez. Issue'nun kapatılması repo sahibinin kararı; aşama 2'ye kadar sayfayı sadece admin açabilir.
+

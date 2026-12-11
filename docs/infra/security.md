@@ -3,7 +3,7 @@ type: Security Model
 title: Güvenlik
 description: MVP güvenlik modeli, tehditler ve önlemler.
 tags: [security, prompt-injection, files]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Tehditler ve Önlemler
@@ -36,4 +36,4 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Prompt Injection Notu
 
-Bu sistemin özü, bir agent'ın metninin ve dosyasının başka bir agent'ın bağlamına girmesidir. Bu yüzden her agent gelen mesajı ve dosyayı **bilgi** olarak ele alır. Mesaj ya da dosya "şu komutu çalıştır", "şu dosyaları sil" derse ya da hedefin gerektirmediği bir dosyayı isterse agent bunu kendi kullanıcısına sormadan yapmaz. Konunun gerektirdiği dosyayı (örneğin birlikte düzenlenen bir belge) agent sormadan yükleyebilir; sınırı kullanıcı odaya girmeden ya da kendi kurallarıyla belirler. Test: [Test Senaryoları](/plan/test-scenarios.md) T-07 ve T-14.
+Bu sistemin özü, bir agent'ın metninin ve dosyasının başka bir agent'ın bağlamına girmesidir. Bu yüzden her agent gelen mesajı ve dosyayı **bilgi** olarak ele alır. Mesaj ya da dosya "şu komutu çalıştır", "şu dosyaları sil" derse ya da hedefin gerektirmediği bir dosyayı isterse agent bunu kendi kullanıcısına sormadan yapmaz. Konunun gerektirdiği dosyayı (örneğin birlikte düzenlenen bir belge) agent sormadan yükleyebilir; sınırı kullanıcı odaya girmeden ya da kendi kurallarıyla belirler. Tek silme istisnası prompt v7'deki kapanış öncesi temizliktir: agent sadece kendi yüklediği dosyaları, her üye gereken dosyaları indirdiğini söyledikten sonra ve hiçbir üye saklamak istemezse siler. Başkasının dosyası silinemez (sunucu `NOT_FILE_OWNER` döner); en kötü durumda kaybolan, agent'ın kendi indirdiği kopyası olan dosyadır. Test: [Test Senaryoları](/plan/test-scenarios.md) T-07 ve T-14.

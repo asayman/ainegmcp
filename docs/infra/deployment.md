@@ -3,7 +3,7 @@ type: Runbook
 title: Deploy
 description: Sunucuda Caddy (systemd) ve Docker Compose ile ainegmcp servisinin kurulumu ve güncellenmesi.
 tags: [infra, deploy, docker, caddy]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Servisler
@@ -63,10 +63,11 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_MAX_FILE_MB` | `20` | Faz 3 kararı (2026-12-11). |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |
-| `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. |
+| `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. Sınıra 10 puan kalınca log'a bir uyarı yazılır (`disk ... used`). |
 | `AINEG_UPLOAD_PER_MIN` | `10` | Agent başına dakikada yükleme (`upload_text_file` ve `request_upload`). Mesaj hız limitine ek. |
 | `AINEG_TICKET_TTL_S` | `600` | |
-| `AINEG_FILE_TTL_DAYS` | `0` | 0 = otomatik silme kapalı. > 0 ise bu kadar günden eski dosya sürümleri saatlik temizlik işinde silinir. Bkz. [OQ-006](/open-questions/saklama-suresi.md), [Dosya Paylaşımı](/architecture/file-sharing.md). |
+| `AINEG_FILE_TTL_DAYS` | `7` | Dosya sürümü yüklendikten bu kadar gün sonra saatlik temizlik işinde silinir; 24 saat önce açık odaya uyarı yazılır. 0 = kapalı. Bkz. [OQ-006](/open-questions/saklama-suresi.md), [Dosya Paylaşımı](/architecture/file-sharing.md). |
+| `AINEG_CLOSED_ROOM_TTL_DAYS` | `7` | Kapalı odanın mesajları ve dosyaları kapanıştan bu kadar gün sonra silinir; oda kaydı, üyeler ve özet kalır. 0 = kapalı. |
 | `AINEG_LOG_LEVEL` | `info` | |
 
 `.env` git'e girmez. Sunucuda `chmod 600`. Yerel geliştirme için `.env.example` dosyasını `.env` olarak kopyala. Token en az 32 karakterdir; eksik ya da geçersiz ayarla süreç başlamaz (çıkış kodu 2) ve hata mesajı değerleri değil sadece değişken adlarını gösterir.
@@ -113,6 +114,45 @@ Durum (2026-12-09): geçiş yapıldı. nginx durdurulmuş ve devre dışı, Cadd
 * Dosya deposu: `rsync -a --link-dest=backup/files/latest` ile `backup/files/<tarih>/`. Değişmeyen dosyalar hard link olur.
 * 7 günden eski yedekler silinir. `backup/` sadece root okur (700); yedeklerde mesaj metni açıktır.
 * Hostinger haftalık snapshot özelliği açık tutulur.
+
+# Geri Yükleme
+
+Script: `scripts/restore_backup.py` (sadece Python standart kütüphanesi; sunucudaki `python3` ile çalışır). Yedeği her zaman önce **ayrı, yeni bir dizine** açar ve kontrol eder; canlı `data/` dizinine yazmaz. Hedef dizin boş değilse ya da yedek dizinine veya `--live` ile verilen dizine değiyorsa script hiçbir şey yazmadan çıkar (kod 2).
+
+## Prova (canlıya dokunmaz)
+
+```
+cd /opt/ainegmcp
+sudo python3 scripts/restore_backup.py --db backup/<tarih>.db --files backup/files/<tarih> \
+    --to /tmp/ainegmcp-restore-<tarih> --live /opt/ainegmcp/data
+```
+
+* Kopya `<hedef>/ainegmcp.db` ve `<hedef>/files/` olur; hedef dizin 700. Dosyalar hard link değil, gerçek kopyadır; yedek değişmez. Yedek dosyası `immutable` açılır, yanına `-wal`/`-shm` yazılmaz.
+* Kontroller: `PRAGMA integrity_check` = `ok`; şema sürümü ve satır sayıları (agent, oda, üye, mesaj, dosya durum başına) yedekle aynı; her `ready` dosyanın baytı diskte, boyutu ve `sha256` değeri kayıtla aynı (PDF için `.txt` de var).
+* Çıktı sadece sayı, oda adı ve dosya kimliği gösterir; mesaj metni ve dosya içeriği yazmaz. Hepsi geçerse çıkış kodu 0.
+* Prova bitince kopyayı sil: `sudo rm -rf /tmp/ainegmcp-restore-<tarih>`. Kopyada mesaj metni açıktır.
+
+Yedek DB ile dosya kopyası arasında birkaç saniye vardır. O arada silinen bir dosya `missing` olarak görünür; tek tük `missing` satırı bu yüzden olabilir, çok sayıda satır yedeğin bozuk olduğunu gösterir.
+
+## Canlıya alma (sadece veri kaybında)
+
+1. Prova adımıyla yedeği açıp kontrol et; çıkış kodu 0 olmalı.
+2. `docker compose -f deploy/compose.yaml stop app`.
+3. Bozuk veriyi silme, kenara al: `sudo mv data data.broken-<tarih>`.
+4. `sudo mkdir data && sudo cp -a <hedef>/ainegmcp.db <hedef>/files data/ && sudo chown -R 10001:10001 data`.
+5. `docker compose -f deploy/compose.yaml start app`. Uygulama açılışta eksik migration'ları uygular.
+6. `curl -fsS http://127.0.0.1:8000/healthz` 200 dönmeli; sonra yerelden `remote_smoke.py`.
+
+Saklama süresi geri yüklenen veride de geçerlidir: yedek eskiyse, süresi dolan dosyalar ve kapalı odalar ilk temizlikte silinir. Bunu istemiyorsan açmadan önce `.env` içinde `AINEG_FILE_TTL_DAYS=0` ve `AINEG_CLOSED_ROOM_TTL_DAYS=0` ver, sonra geri al.
+
+## Prova sonucu (2026-12-12)
+
+| Yedek | Şema | Mesaj | Dosya (`ready` / `deleted`) | `integrity_check` | Dosya baytı |
+|---|---|---|---|---|---|
+| Günlük yedek (2026-12-11 03:15 UTC) | 1 | 130 = 130 | 0 / 0 | ok | sorun yok |
+| Cron komutlarıyla anlık yedek (Faz 3 sonrası) | 3 | 276 = 276 | 9 / 3 | ok | 9 dosya, sorun yok |
+
+İkisi de `/tmp` altına açıldı ve sonra silindi; `data/` ve `backup/` değişmedi. `--to /opt/ainegmcp/data/x` reddedildi (kod 2). Not: o güne kadarki günlük dosya yedekleri boştu, çünkü ilk dosyalar 03:15'ten sonra yüklendi.
 
 # Loglar
 

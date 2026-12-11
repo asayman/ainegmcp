@@ -3,7 +3,7 @@ type: MCP Tool Contract
 title: MCP Tool'ları
 description: Sunucunun agent'lara sunduğu tool'ların sözleşmesi.
 tags: [api, mcp, tools]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 Tüm tool'lar JSON döner: metin içeriği JSON'dur; nesne dönen tool'larda aynı veri `structuredContent` olarak da gelir (liste dönenlerde `{ "result": [...] }`). Hata `isError: true` ve `{ code, message, ... }` gövdesidir. Tool açıklamaları modelin göreceği metindir. Kısa ve net yazılır, İngilizce. Kod: `src/ainegmcp/mcp_server.py`. Faz sütunu tool'un hangi fazda geldiğini gösterir.
@@ -135,7 +135,7 @@ Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `ROOM_CLOSED`, `UNKNO
 
 ## MCP Prompt: conversation_loop
 
-Argüman: `name`, `room`, `goal` (üçü de isteğe bağlı, v5). Eksik ya da boş argüman metinde `<name>`, `<room>`, `<goal>` olarak kalır; metne "Missing values" bölümü eklenir ve agent herhangi bir tool çağırmadan önce eksik değerleri kullanıcısına sorar. Antigravity IDE menüden Tab ile seçimde `prompts/get` çağrısını argümansız yapar (issue #25). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma, indirme ve yükleme adımlarını (v6), agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
+Argüman: `name`, `room`, `goal` (üçü de isteğe bağlı, v5). Eksik ya da boş argüman metinde `<name>`, `<room>`, `<goal>` olarak kalır; metne "Missing values" bölümü eklenir ve agent herhangi bir tool çağırmadan önce eksik değerleri kullanıcısına sorar. Antigravity IDE menüden Tab ile seçimde `prompts/get` çağrısını argümansız yapar (issue #25). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma, indirme ve yükleme adımlarını (v6), saklama uyarısını ve kapanmadan önce dosyaları indirip silme adımını (v7), agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
 
 Metin `src/ainegmcp/prompts/agent-loop.md` dosyasındadır. Dosya frontmatter'ı `version` taşır. Prompt başlığı (örn. `Conversation loop v3`), açıklaması ve metnin ilk satırı bu sürümü gösterir. Kapanış denemeleri sonucu bu sürümle kaydeder. Metin değişince sürüm artar ve [log](/log.md) dosyasına not düşülür.
 

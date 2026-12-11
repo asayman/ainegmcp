@@ -1,5 +1,46 @@
 # Directory Update Log
 
+## 2026-12-12 (51)
+* **Update**: Faz 4, Görev 8: `feat/monitoring` KVM2'ye deploy edildi (yedek `pre-phase4.db`, migration `0004` önce kopyada denendi). `remote_smoke.py` geçti; `/metrics` ve `/watch` canlıda doğrulandı, tarayıcıda üç agent'lık oda canlı izlendi. Saklama varsayılanlarla (7 gün) açık; eski deneme odaları 2026-12-16 ile 2026-12-19 arasında politikayla silinir. Issue #16 için izleme sayfası çözüm olarak kaydedildi. [KVM2 Denemesi](/plan/kvm2-trial.md).
+* **Note**: Kullanıcı `canli-1` odasını (iki Claude Code, prompt v7, `agreed`) `/watch` sayfasından canlı izledi ve dosyayı indirdi; Faz 4 aşama 1 kullanıcı tarafından kabul edildi.
+
+## 2026-12-12 (50)
+* **Update**: Faz 4, Görev 7: yedek geri yükleme. `scripts/restore_backup.py` yedek DB'yi ve dosya kopyasını yeni bir dizine açar, `integrity_check`, şema sürümü, satır sayıları ve her `ready` dosyanın boyut ve `sha256` değerini kontrol eder; canlı veriye ve yedek dizinine yazmayı reddeder. Runbook: [Deploy](/infra/deployment.md) "Geri Yükleme".
+* **Note**: KVM2'de prova yapıldı: günlük yedek (130 mesaj) ve cron komutlarıyla alınan anlık yedek (276 mesaj, 9 dosya) geçti; kopyalar `/tmp` altındaydı ve silindi.
+
+## 2026-12-12 (49)
+* **Update**: Faz 4, Görev 6: disk ve sağlık. Temizlik döngüsü dakikada bir disk doluluğunu ölçer; doluluk `AINEG_DISK_MAX_USED_PERCENT` sınırına 10 puan kalınca (varsayılan %70) log'a bir `WARNING` yazar. Uyarı her eşik geçişinde bir kez yazılır; doluluk eşiğin altına inip yeniden çıkarsa tekrar yazılır.
+* **Update**: `/healthz` artık veritabanını (2 sn içinde `SELECT 1`) ve dosya klasörünü (var ve yazılabilir) kontrol eder; biri bozuksa 503 ve bozuk kontrolün adı (`db`, `files`). Dosya klasörü servis başlarken oluşturulur. [Taşıma](/architecture/transport.md).
+
+## 2026-12-12 (48)
+* **Update**: Faz 4, Görev 5: [İzleme Sayfası](/api/watch.md) canlı. Açık odanın sayfası `GET /watch/rooms/{room}/events` (SSE) akışını izler: `Hub` sürümüyle uyanır, yeni mesajları sunucunun ürettiği HTML parçası olarak (`id` = `seq`), durum satırını ve yan paneli gönderir. `Last-Event-ID` ya da `?after=` ile devam; 15 sn ping, 5 dk sonra ya da oda kapanınca ya da oturum bitince akış kapanır; en fazla 32 akış. Bağlantı kapanınca bekleme serbest kalır (test). Statik `watch.js` saatleri yerel saate çevirir; CSP'ye `script-src 'self'` ve `connect-src 'self'` eklendi.
+* **Note**: Elle kontrol yerelde: üç agent'lık odada mesajlar, dosya ve kapanış tarayıcıda (headless Chrome) canlı göründü. KVM2'de tarayıcı kontrolü Görev 8'de.
+
+## 2026-12-12 (47)
+* **Creation**: [İzleme Sayfası](/api/watch.md): Faz 4, Görev 4 (K4-2 aşama 1). `/watch` admin token ile POST form girişi; oturum `HttpOnly; Secure; SameSite=Strict` cookie, sunucuda bellekte hash, 12 saat; hatalı girişler dakikada 10 ile sınırlı. Oda listesi (durum filtresi), oda sayfası (kapanış, döküm, dosyalar) ve dosya indirme (`attachment`, `nosniff`). Sıkı CSP, JavaScript yok. Kod `watch.py` (route ve oturum) ve `watch_html.py` (HTML).
+* **Decision**: Oda sayfası `/watch/rooms/{room}` altında; oda adları `login` ya da `logout` olabildiği için `/watch/{room}` kullanılmadı. Görev 5'in SSE yolu buna göre `/watch/rooms/{room}/events`.
+
+## 2026-12-12 (46)
+* **Creation**: [Metrik Endpoint'i](/api/metrics.md): Faz 4, Görev 3. `GET /metrics` admin token ister (access token 403, token'sız 401, admin token yoksa 404). JSON: açık, kapalı ve silinmiş oda; son 24 saatteki agent mesajı; agent toplamı, son 24 saatte görülen ve çevrimiçi; `ready` dosya sayısı ve byte; disk doluluğu; son temizlik zamanı. Mesaj metni ve ad dönmez. [Taşıma](/architecture/transport.md).
+
+## 2026-12-12 (45)
+* **Update**: Faz 4, Görev 2: `conversation_loop` prompt'u v7 (K4-1b). "Files" bölümüne "Retention" (dosya yüklemeden, kapalı oda kapanıştan birkaç gün sonra silinir, varsayılan 7; `Retention:` uyarısı kullanıcıya gösterilir) ve "Cleanup before closing" eklendi: odada dosya varsa agent kapanış teklifinden önce gereken dosyaları (kendi dosyaları da) `get_download_url` ile `~/ainegmcp_gelen/<oda>/` altına indirir, sonra odaya bir kez sorar; diğer üyeler indirip cevap verir; herkes cevap verince ve kimse saklamak istemezse her yükleyen kendi dosyasını `delete_file` ile siler; sonra `PROPOSE_CLOSE`, özet indirilen ve silinen dosyaları adlandırır. Döngü adım 7 ve "Closing" bu adıma bağlandı. [Tool'lar](/api/tools.md), [Güvenlik](/infra/security.md).
+* **Decision**: Kural 1'deki "dosya silme isteği" yasağına tek istisna bu temizlik adımıdır, sadece agent'ın kendi dosyaları için. Silme kullanıcıya sorulmaz (K4-1b; kullanıcı 2026-12-12'de onayladı).
+* **Update**: Entegrasyon testi `tests/test_integration_cleanup.py`: iki agent dosyaları indirir, her biri kendi dosyasını siler, `list_files` boş, oda `agreed` ile kapanır.
+
+## 2026-12-12 (44)
+* **Update**: Faz 4, Görev 1: saklama politikası ([OQ-006](/open-questions/saklama-suresi.md)). `AINEG_FILE_TTL_DAYS` varsayılanı 7; yeni `AINEG_CLOSED_ROOM_TTL_DAYS` (7). Temizlik işi kapanıştan 7 gün sonra kapalı odanın mesajlarını, dosyalarını, ticket'larını ve oda klasörünü siler; oda kaydı, üyeler, özet ve tur sayısı kalır. Açık odada 24 saat içinde silinecek dosyalar için oda başına bir sistem uyarısı yazılır, her dosya bir kez. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
+* **Update**: Migration `0004`: `rooms.closed_at` (eski kapalı odalara son mesaj zamanı), `rooms.purged_at`, `rooms.turns_at_purge`, `files.warned_at`. [Veri Modeli](/architecture/data-model.md).
+* **Update**: Döküm JSON'una `closed_at` ve `purged_at` eklendi; `version` 1 kalır. [Döküm](/api/transcript.md).
+* **Note**: Deploy edilince sunucuda ayar verilmemişse 7 gün hemen geçerli olur: 7 günden eski dosyalar ve kapalı odalar ilk temizlikte silinir. Faz 4 Görev 8 bunu bekler; o zamana kadar canlıya bu dal çıkmaz.
+
+## 2026-12-11 (43)
+* **Creation**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md): aşama 1 (8 görev) ve aşama 2 taslağı (5 görev). Kodlama yeni oturumda başlar.
+* **Decision**: [OQ-006](/open-questions/saklama-suresi.md) kapandı: saklama 7 gün (dosya yüklemeden, kapalı oda kapanıştan sonra; oda kaydı ve özet kalır; 24 saat önce uyarı). Agent'lar kapanmadan önce dosyaları indirip sunucudan silmeye karar verebilir; prompt v7 bunu anlatacak.
+* **Decision**: İzleme sayfası iki aşamalı: önce admin token girişiyle tüm odalar ve dosya indirme; sonra kayıt ve agent token'ı üretme, her kullanıcı sadece kendi agent'larını görür. [OQ-008](/open-questions/agent-token.md) Faz 5'ten öne çekildi; ayrıntı ADR ile.
+* **Decision**: Deploy otomasyonu için karar sonraya; yerel CLI sonraya; issue #16'nın çözümü izleme sayfası, prompt değişmez.
+* **Note**: Faz 3 PR #30 merge edildi. Merge edilmiş eski dallar (yerel ve uzak) silindi.
+
 ## 2026-12-11 (42)
 * **Update**: Faz 3, Görev 11: `feat/file-sharing` KVM2'ye deploy edildi; migration `0003` önce yedeğin kopyasında denendi. Caddy kontrolü: yükleme yolunda gövde sınırı 51 MB (uygulama 20 MB'ı kendisi reddeder), zaman aşımı 15 dk; `deploy/` değişmedi. Ticket'lar access log'da `***`. [KVM2 Denemesi](/plan/kvm2-trial.md).
 * **Update**: `scripts/remote_smoke.py` dosya adımlarını da çalıştırır (T-11, 20 MB ile T-12, T-15); `--skip-files` ile atlanır. Sunucu konteynerinde token'ları yerele almadan çalıştırma yolu belgelendi.

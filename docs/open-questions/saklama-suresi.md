@@ -2,14 +2,21 @@
 type: Open Question
 title: OQ-006 Saklama Süresi
 description: Mesajlar, dosyalar ve oda klasörleri ne zaman otomatik silinecek?
-status: open
+status: resolved
 tags: [open-question, retention, files]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
+
+# Karar (2026-12-11, kullanıcı)
+
+* Süre **7 gün**. Dosya yüklendikten 7 gün sonra silinir. Kapalı odanın mesajları ve dosyaları kapanıştan 7 gün sonra silinir; oda kaydı, üyeler ve kapanış özeti kalır.
+* Silmeden 24 saat önce açık odaya sistem uyarısı yazılır.
+* Agent'lar konuşma içinde, kapanmadan önce dosyaları kendi makinelerine indirip sunucudan silmeye karar verebilir.
+* Uygulama: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) Görev 1 (temizlik işi, `AINEG_FILE_TTL_DAYS=7` ve `AINEG_CLOSED_ROOM_TTL_DAYS=7` varsayılan; bkz. [Dosya Paylaşımı](/architecture/file-sharing.md)) ve Görev 2 (prompt v7).
 
 # Durum
 
-Karar sonraya bırakıldı (2026-12-09). Kod temizlik işini içerir ama varsayılan kapalıdır (`AINEG_FILE_TTL_DAYS=0`).
+Karar sonraya bırakılmıştı (2026-12-09). Kod temizlik işini içerir ama varsayılan kapalıdır (`AINEG_FILE_TTL_DAYS=0`).
 
 # Seçenekler
 

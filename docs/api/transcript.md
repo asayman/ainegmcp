@@ -3,7 +3,7 @@ type: HTTP Endpoint Contract
 title: Döküm Endpoint'i
 description: /transcript/{room} için erişim kuralları, Markdown ve JSON biçimi.
 tags: [api, transcript, http]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Amaç
@@ -50,6 +50,7 @@ Kapanış alanları başta gelir:
 |---|---|
 | `version` | Döküm biçiminin sürümü. Şu an `1`. Var olan bir alan değişir ya da kalkarsa artar; yeni alan eklemek artırmaz. |
 | `room`, `status`, `closed_reason`, `summary` | Oda adı ve kapanış durumu. Açık odada `closed_reason` ve `summary` `null`. |
+| `closed_at`, `purged_at` | Kapanış anı ve saklama işinin mesajları ve dosyaları sildiği an (Faz 4). Silinmiş odada `messages` boştur; `turns` silme anındaki sayıdır. Markdown biçimi "Closing" bölümünde silme anını gösterir. |
 | `topic`, `kind`, `created_by`, `created_at` | Oda bilgisi. |
 | `members` | Üye adları, katılma sırasıyla. |
 | `turns`, `max_turns` | `kind=text` mesaj sayısı ve limit. |

@@ -17,7 +17,10 @@ ADMIN_TOKEN = "a" * 64
 
 
 @contextlib.asynccontextmanager
-async def serve(tmp_path: Path, **overrides: Any) -> AsyncIterator[str]:
+async def serve(
+    tmp_path: Path, apps: list[Any] | None = None, **overrides: Any
+) -> AsyncIterator[str]:
+    """Run the app; `apps`, if given, receives the app object (for its state)."""
     settings = load_settings(
         _env_file=None,  # a developer's local .env must not leak into tests
         access_token=TOKEN,
@@ -27,8 +30,11 @@ async def serve(tmp_path: Path, **overrides: Any) -> AsyncIterator[str]:
         wait_max_s=3,
         **overrides,
     )
+    app = create_app(settings)
+    if apps is not None:
+        apps.append(app)
     config = uvicorn.Config(
-        create_app(settings), host="127.0.0.1", port=0, log_level="warning", lifespan="on"
+        app, host="127.0.0.1", port=0, log_level="warning", lifespan="on"
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve())

@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     disk_max_used_percent: int = Field(default=80, ge=1, le=100)
     upload_per_min: int = Field(default=10, ge=1)
     ticket_ttl_s: int = Field(default=600, ge=1)
-    file_ttl_days: int = Field(default=0, ge=0)
+    file_ttl_days: int = Field(default=7, ge=0)
+    closed_room_ttl_days: int = Field(default=7, ge=0)
 
     log_level: Literal["debug", "info", "warning", "error"] = "info"
 

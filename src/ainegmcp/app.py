@@ -13,14 +13,18 @@ See docs/decisions/adr-010-session-protocol.md.
 Auth: `BearerAuth` checks the shared access token on every HTTP request
 except `/healthz`. It is the outermost middleware, so a request without the
 token gets 401 before any MCP handling (docs/architecture/transport.md).
-`/transcript/` paths take the admin token instead; the access token gets 403.
-Without `AINEG_ADMIN_TOKEN` the transcript route is not mounted (404).
+`/transcript/` paths and `/metrics` take the admin token instead; the access
+token gets 403. Without `AINEG_ADMIN_TOKEN` these routes are not mounted (404).
 
 File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
 `GET /files/down/{ticket}` sends a file to the shell `curl` of `read_file` or
 `get_download_url`. The single-use ticket in the path is the credential, so
 `/files/` paths need no access token: an agent's shell `curl` does not have it.
 `TicketMask` keeps those tickets out of the access log.
+
+Watch pages: `/watch` (watch.py) is the admin's read-only browser view. The
+browser has no bearer token, so `BearerAuth` lets these paths through and
+`watch.Watch` checks its own session cookie. Mounted only with an admin token.
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ from ainegmcp.hub import Hub
 from ainegmcp.mcp_server import build_mcp
 from ainegmcp.errors import ServiceError
 from ainegmcp.service import Limits, Service
+from ainegmcp.watch import Watch
 
 MCP_PATH = "/mcp"
 PROTOCOL_HEADER = b"mcp-protocol-version"
@@ -60,7 +65,17 @@ MAX_PROBE_BODY = 64 * 1024
 AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
 TICKET_PREFIXES = ("/files/up/", "/files/down/")  # the ticket is the credential
+WATCH_PATH = "/watch"  # browser pages: the watch session cookie is the credential
 ADMIN_PREFIX = "/transcript/"
+METRICS_PATH = "/metrics"
+
+
+def is_watch_path(path: str) -> bool:
+    return path == WATCH_PATH or path.startswith(WATCH_PATH + "/")
+
+
+def is_admin_path(path: str) -> bool:
+    return path.startswith(ADMIN_PREFIX) or path == METRICS_PATH
 
 
 _TICKET_PATH_RE = re.compile(r"^(/files/(?:up|down)/)[^/?#]+")
@@ -99,8 +114,9 @@ class BearerAuth:
     """Require `Authorization: Bearer <token>` on HTTP requests.
 
     Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
-    Paths in `public_paths` need no token. Non-HTTP scopes (lifespan) pass.
-    With an admin token, paths under `ADMIN_PREFIX` take only that token
+    Paths in `public_paths` need no token, nor do ticket paths and `/watch`
+    pages (watch.py checks its own session cookie). Non-HTTP scopes pass.
+    With an admin token, admin paths (`is_admin_path`) take only that token
     (access token: 403); every other path takes only the access token.
     """
 
@@ -121,11 +137,12 @@ class BearerAuth:
             scope["type"] != "http"
             or scope["path"] in self.public_paths
             or scope["path"].startswith(TICKET_PREFIXES)
+            or is_watch_path(scope["path"])
         ):
             await self.app(scope, receive, send)
             return
         credentials = self._credentials(scope)
-        if self.admin_token is not None and scope["path"].startswith(ADMIN_PREFIX):
+        if self.admin_token is not None and is_admin_path(scope["path"]):
             if _matches(credentials, self.admin_token):
                 await self.app(scope, receive, send)
                 return
@@ -259,8 +276,19 @@ class Runtime:
             await database.close()
 
 
-async def healthz(_: Request) -> Response:
-    return JSONResponse({"status": "ok"})
+def _healthz_route(runtime: Runtime) -> Any:
+    """`/healthz`: 200 `{"status": "ok"}`, or 503 with the failed check names
+    (`db`, `files`; `starting` before the service runs). No paths, no errors."""
+
+    async def healthz(_: Request) -> Response:
+        service = runtime.service
+        failed = ["starting"] if service is None else await service.health()
+        if failed:
+            body = {"status": "error", "failed": failed}
+            return JSONResponse(body, status_code=503, headers=NO_STORE)
+        return JSONResponse({"status": "ok"}, headers=NO_STORE)
+
+    return healthz
 
 
 TRANSCRIPT_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -286,6 +314,13 @@ def _transcript_route(runtime: Runtime) -> Any:
         )
 
     return transcript_view
+
+
+def _metrics_route(runtime: Runtime) -> Any:
+    async def metrics(_: Request) -> Response:
+        return JSONResponse(await runtime.get_service().metrics(), headers=NO_STORE)
+
+    return metrics
 
 
 FILE_ERROR_STATUS = {
@@ -341,12 +376,17 @@ def _download_route(runtime: Runtime) -> Any:
 def create_app(settings: Settings) -> Starlette:
     runtime = Runtime(settings)
     mcp = build_mcp(runtime.get_service, lifespan=runtime.lifespan)
-    mcp.custom_route("/healthz", methods=["GET"])(healthz)
+    mcp.custom_route("/healthz", methods=["GET"])(_healthz_route(runtime))
     mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
     mcp.custom_route("/files/down/{ticket}", methods=["GET"])(_download_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
+    watch: Watch | None = None
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
+        mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
+        watch = Watch(admin_token, runtime.get_service)
+        for path, methods, endpoint in watch.routes():
+            mcp.custom_route(path, methods=methods)(endpoint)
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         json_response=False,  # SSE: sse-starlette pings every 15 s during long waits
@@ -359,4 +399,5 @@ def create_app(settings: Settings) -> Starlette:
         BearerAuth, token=settings.access_token.get_secret_value(), admin_token=admin_token
     )
     app.state.runtime = runtime
+    app.state.watch = watch
     return app

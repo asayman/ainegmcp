@@ -6,7 +6,9 @@
 `scripts/closing_report.py` (docs/plan/closing-experiments.md).
 
 File messages and attachments are shown with name, version and size
-(Phase 3). The JSON keeps `file_id` and the `attachments` id list as they
+(Phase 3). After the retention job purges a closed room, the transcript
+keeps the closing state, summary and turn count; `purged_at` says when
+the messages and files went (Phase 4). The JSON keeps `file_id` and the `attachments` id list as they
 were and adds `file` and `attachment_files`, so `version` stays 1.
 
 Access control lives in `app.BearerAuth`: only the admin token reaches here.
@@ -39,6 +41,8 @@ async def load(database: Database, room: str) -> Transcript | None:
             return None
         members = [m.agent for m in await db.list_members(c, room)]
         turns = await db.count_turns(c, room)
+        if found.turns_at_purge is not None:  # messages are gone (retention)
+            turns = found.turns_at_purge
         messages = await db.all_messages(c, room)
         ids = [m.file_id for m in messages if m.file_id is not None]
         ids += [i for m in messages for i in m.attachments or ()]
@@ -87,6 +91,8 @@ def to_json(t: Transcript) -> dict[str, Any]:
         "room": r.name,
         "status": r.status,
         "closed_reason": r.closed_reason,
+        "closed_at": r.closed_at,
+        "purged_at": r.purged_at,
         "summary": r.summary,
         "topic": r.topic,
         "kind": r.kind,
@@ -146,6 +152,8 @@ def to_markdown(t: Transcript) -> str:
         lines.append("- Status: open")
     lines.append(f"- Turns: {t.turns} / {r.max_turns}")
     lines.append(f"- Rejected proposals: {r.rejected_proposals}")
+    if r.purged_at:
+        lines.append(f"- Messages and files deleted (retention): {r.purged_at}")
     lines.append("")
     lines.append("Summary:")
     lines.append("")

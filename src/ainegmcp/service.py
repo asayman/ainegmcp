@@ -22,6 +22,7 @@ import asyncio
 import hashlib
 import logging
 import math
+import os
 import re
 import secrets
 import shutil
@@ -75,7 +76,11 @@ NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
 SWEEP_INTERVAL_S = 5.0
+DISK_CHECK_INTERVAL_S = 60.0
+DISK_WARNING_POINTS = 10  # warn this many percentage points below the disk limit
+HEALTH_DB_TIMEOUT_S = 2.0
 CLEANUP_INTERVAL_S = 3600.0  # the file cleanup job runs this often inside the sweeper
+RETENTION_WARNING = timedelta(hours=24)  # files are announced this long before deletion
 
 
 def invite_channel(agent: str) -> str:
@@ -98,6 +103,7 @@ class Limits:
     disk_max_used: float = 0.80  # share of the disk that may be in use after an upload
     upload_per_min: int = 10
     file_ttl_days: int = 0  # 0: files are never deleted by the cleanup job (OQ-006)
+    closed_room_ttl_days: int = 0  # 0: closed rooms keep their messages and files
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -113,6 +119,7 @@ class Limits:
             disk_max_used=settings.disk_max_used_percent / 100,
             upload_per_min=settings.upload_per_min,
             file_ttl_days=settings.file_ttl_days,
+            closed_room_ttl_days=settings.closed_room_ttl_days,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -254,10 +261,16 @@ class Service:
         self._disk_usage = disk_usage
         self._clock = clock
         self._last_cleanup: float | None = None
+        self._last_disk_check: float | None = None
+        self._disk_warned = False  # set while usage stays at or above the warning level
+        self.last_cleanup_at: str | None = None  # UTC time of the last finished cleanup
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
-        """Create the lobby if it does not exist yet."""
+        """Create the lobby if it does not exist yet, and the file folder
+        (`/healthz` checks that it exists)."""
+        if self.files is not None:
+            await asyncio.to_thread(self.files.root.mkdir, parents=True, exist_ok=True)
         async with self.db.transaction() as c:
             if await db.get_room(c, LOBBY) is None:
                 await db.create_room(
@@ -354,36 +367,144 @@ class Service:
         return changed
 
     async def cleanup(self) -> dict[str, int]:
-        """The file cleanup job (file-sharing.md, Saklama).
+        """The retention job (file-sharing.md, Saklama; OQ-006).
 
         Always: drop expired and used tickets (hashes only, no user data).
         With `file_ttl_days` > 0: ready files older than that are soft
         deleted (bytes removed, messages keep the name), and pending files
-        older than that, whose upload never came, are removed. With 0 no
-        file is touched. Returns the counts.
+        older than that, whose upload never came, are removed. Ready files in
+        open rooms that go within the next 24 hours get one system warning
+        per room. With `closed_room_ttl_days` > 0: closed rooms older than
+        that lose their messages and files; the room, members and summary
+        stay. 0 turns each part off. Returns the counts.
         """
         ttl = self.limits.file_ttl_days
+        room_ttl = self.limits.closed_room_ttl_days
+        now = datetime.now(UTC)
         expired: list[db.FileRecord] = []
+        purged: list[str] = []
+        warned: dict[str, list[db.FileRecord]] = {}
         pending = 0
         async with self.db.transaction() as c:
+            if room_ttl > 0:
+                cutoff = db.stamp(now - timedelta(days=room_ttl))
+                for room in await db.rooms_closed_before(c, cutoff):
+                    await db.purge_room(c, room.name)
+                    purged.append(room.name)
             if ttl > 0:
-                cutoff = db.stamp(datetime.now(UTC) - timedelta(days=ttl))
+                cutoff = db.stamp(now - timedelta(days=ttl))
                 for f in await db.files_created_before(c, cutoff):
                     if f.status == "pending":
                         pending += await db.discard_pending_file(c, f.id)
                     else:
                         await db.mark_file_deleted(c, f.id)
                         expired.append(f)
+                soon = db.stamp(now - timedelta(days=ttl) + RETENTION_WARNING)
+                for f in await db.files_to_warn(c, soon, cutoff):
+                    warned.setdefault(f.room, []).append(f)
+                for room, files in warned.items():
+                    names = ", ".join(f"{f.name} (v{f.version})" for f in files)
+                    await db.append_message(
+                        c, room, sender=db.SYSTEM_AGENT, kind="system",
+                        text=(
+                            f"Retention: these files are deleted from the server in about "
+                            f"24 hours ({ttl} days after upload): {names}. "
+                            "Download the ones you need."
+                        ),
+                    )
+                    await db.mark_files_warned(c, [f.id for f in files])
             tickets = await db.delete_expired_tickets(c)
+        self.last_cleanup_at = db.utcnow()
+        if self.files is not None:  # after commit, like delete_file
+            for f in expired:
+                await asyncio.to_thread(self.files.delete, f.room, f.id)
+            for name in purged:
+                await asyncio.to_thread(self.files.delete_room, name)
+        for name in warned:
+            await self.hub.notify(name)
         if expired:
-            store = self._store()
-            for f in expired:  # after commit, like delete_file
-                await asyncio.to_thread(store.delete, f.room, f.id)
             log.info("cleanup: %d files older than %d days deleted", len(expired), ttl)
-        return {"files": len(expired), "pending": pending, "tickets": tickets}
+        if purged:
+            log.info("cleanup: %d rooms closed over %d days ago purged", len(purged), room_ttl)
+        return {
+            "files": len(expired),
+            "pending": pending,
+            "tickets": tickets,
+            "rooms": len(purged),
+            "warned": sum(len(v) for v in warned.values()),
+        }
+
+    async def metrics(self) -> dict[str, Any]:
+        """Server counts for `GET /metrics` (admin only). No message text, no names."""
+        since = db.stamp(datetime.now(UTC) - timedelta(hours=24))
+        async with self.db.read() as c:
+            out = await db.metric_counts(c, since)
+            agents = await db.list_agents(c)
+        out["agents"]["online"] = sum(1 for a in agents if self._online(a))
+        disk: dict[str, Any] | None = None
+        if self.files is not None:
+            total, used = await asyncio.to_thread(self._disk_usage, self.files.root)
+            disk = {
+                "total_bytes": total,
+                "used_bytes": used,
+                "used_percent": round(100 * used / total, 1) if total else None,
+                "max_used_percent": round(100 * self.limits.disk_max_used),
+            }
+        out["disk"] = disk
+        out["last_cleanup_at"] = self.last_cleanup_at
+        out["generated_at"] = db.utcnow()
+        return out
+
+    async def check_disk(self) -> bool:
+        """Log one warning when disk use comes within `DISK_WARNING_POINTS` of the limit.
+
+        The limit is `disk_max_used` (AINEG_DISK_MAX_USED_PERCENT), where uploads
+        stop with QUOTA_EXCEEDED. The warning is written once per crossing: it
+        comes again only after use went below the warning level. Returns True
+        while use is at or above it.
+        """
+        if self.files is None:
+            return False
+        total, used = await asyncio.to_thread(self._disk_usage, self.files.root)
+        if total <= 0:
+            return False
+        percent = 100 * used / total
+        limit = round(100 * self.limits.disk_max_used)
+        warn_at = max(0, limit - DISK_WARNING_POINTS)
+        high = percent >= warn_at
+        if high and not self._disk_warned:
+            log.warning(
+                "disk %.1f%% used: uploads stop at %d%% (AINEG_DISK_MAX_USED_PERCENT)",
+                percent, limit,
+            )
+        self._disk_warned = high
+        return high
+
+    async def health(self) -> list[str]:
+        """Names of failed checks for `/healthz`: `db` (a query answers in
+        time) and `files` (the file folder exists and is writable). Empty: ok."""
+        failed: list[str] = []
+
+        async def ping() -> None:
+            async with self.db.read() as c:
+                await (await c.execute("SELECT 1")).fetchone()
+
+        try:
+            await asyncio.wait_for(ping(), HEALTH_DB_TIMEOUT_S)
+        except Exception:
+            log.exception("health: database check failed")
+            failed.append("db")
+        if self.files is not None:
+            root = self.files.root
+            ok = await asyncio.to_thread(lambda: root.is_dir() and os.access(root, os.W_OK))
+            if not ok:
+                log.error("health: file folder is missing or not writable")
+                failed.append("files")
+        return failed
 
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
-        """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).
+        """Call `sweep()` forever, `check_disk()` once a minute, and `cleanup()`
+        once an hour (both first at start).
 
         The app starts it as a task and cancels it on exit.
         """
@@ -393,6 +514,15 @@ class Service:
             except Exception:  # keep sweeping; one bad round must not stop timeouts
                 log.exception("sweep failed")
             now = self._clock()
+            if (
+                self._last_disk_check is None
+                or now - self._last_disk_check >= DISK_CHECK_INTERVAL_S
+            ):
+                self._last_disk_check = now
+                try:
+                    await self.check_disk()
+                except Exception:
+                    log.exception("disk check failed")
             if self._last_cleanup is None or now - self._last_cleanup >= CLEANUP_INTERVAL_S:
                 self._last_cleanup = now
                 try:
@@ -504,6 +634,12 @@ class Service:
             await db.set_agent_session(c, agent.name, None)
         return {"name": agent.name, "left": True}
 
+    def _online(self, a: db.Agent) -> bool:
+        """Bound to a session and waiting now or seen within ONLINE_S."""
+        return a.session_id is not None and (
+            self._waiting[a.name] > 0 or _age_s(a.last_seen) < ONLINE_S
+        )
+
     async def list_agents(self, session_id: str) -> list[dict[str, Any]]:
         async with self.db.transaction() as c:
             await self._current(c, session_id)
@@ -512,8 +648,7 @@ class Service:
             {
                 "name": a.name,
                 "about": a.about,
-                "online": a.session_id is not None
-                and (self._waiting[a.name] > 0 or _age_s(a.last_seen) < ONLINE_S),
+                "online": self._online(a),
                 "last_seen": a.last_seen,
             }
             for a in agents

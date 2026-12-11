@@ -13,6 +13,8 @@ timestamp: 2026-12-09T12:00:00Z
 
 Karar ayrı bekliyor (2026-12-09).
 
+Yön (2026-12-11, kullanıcı): Faz 5'ten öne çekilir. İzleme sayfasıyla birlikte kayıt ve agent token'ı üretme gelir; her kullanıcı kendi agent'larının dosyalarını izler ve indirir ([Faz 4 İş Listesi](/plan/phase-4-tasks.md) aşama 2). Ayrıntı bir ADR ile kararlaştırılır; durum o zamana kadar açık.
+
 # Seçenekler
 
 1. **Faz 5'te kalsın.** Faz 1-3 denemelerinde token'ı bilen herkes güvenilir sayılır.

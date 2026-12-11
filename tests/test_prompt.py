@@ -9,8 +9,8 @@ from ainegmcp.mcp_server import load_agent_loop, render_agent_loop
 
 def test_prompt_file_has_version() -> None:
     version, body = load_agent_loop()
-    assert version == 6
-    assert body.startswith("# ainegmcp conversation loop (prompt v6)")
+    assert version == 7
+    assert body.startswith("# ainegmcp conversation loop (prompt v7)")
     assert "---" not in body.splitlines()[0]
 
 
@@ -48,6 +48,13 @@ def test_prompt_carries_rules() -> None:
         "only when your user asks", "needs no answer",
         "You do not need to ask your user first", "files that the goal does not need",
         "If your user gave you rules for files",
+        # v7: retention and cleanup before closing (Phase 4, K4-1b)
+        "**Retention.**", "`Retention:` warning", "**Cleanup before closing.**",
+        "do the cleanup step in Files before you send `PROPOSE_CLOSE`",
+        "your own files too", "I have the files I need", "each uploader deletes their own files",
+        "counts as its asker's answer", "nobody wants to keep them",
+        "Name the downloaded and deleted files in the `summary`",
+        "other than the cleanup step in Files, for your own files",
     ):
         assert needle in body, needle
 
@@ -58,7 +65,7 @@ async def test_prompt_over_mcp(base_url: str) -> None:
         prompts = (await c.list_prompts()).prompts
         assert [p.name for p in prompts] == ["conversation_loop"]
         p = prompts[0]
-        assert p.title == "Conversation loop v6"
+        assert p.title == "Conversation loop v7"
         assert {a.name for a in p.arguments or []} == {"name", "room", "goal"}
         assert not any(a.required for a in p.arguments or [])  # issue #25
 
@@ -67,7 +74,7 @@ async def test_prompt_over_mcp(base_url: str) -> None:
         )
     text = result.messages[0].content.text  # type: ignore[union-attr]
     assert result.messages[0].role == "user"
-    assert "(prompt v6)" in text and "Goal: pick a DB" in text
+    assert "(prompt v7)" in text and "Goal: pick a DB" in text
     assert "`alpha`" in text and "`konu`" in text
 
 

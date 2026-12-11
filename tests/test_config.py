@@ -27,7 +27,7 @@ def test_defaults_match_deployment_doc(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.files_dir == Path("/data/files")
     assert (s.default_max_turns, s.rate_per_min, s.wait_max_s) == (50, 20, 60)
     assert (s.max_file_mb, s.room_quota_mb, s.total_quota_gb) == (20, 1024, 20)
-    assert (s.ticket_ttl_s, s.file_ttl_days) == (600, 0)
+    assert (s.ticket_ttl_s, s.file_ttl_days, s.closed_room_ttl_days) == (600, 7, 7)
     assert (s.turn_timeout_s, s.idle_timeout_s, s.max_rejected_proposals) == (600, 1800, 3)
     assert s.polite_hint is True
     assert s.max_turns_warning == 5

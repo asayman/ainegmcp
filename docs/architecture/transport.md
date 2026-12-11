@@ -20,7 +20,9 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 | `/files/up/{ticket}` | PUT | Ticket | Dosya gövdesini yükler. Bkz. [Dosya Paylaşımı](/architecture/file-sharing.md). |
 | `/files/down/{ticket}` | GET | Ticket | Dosyayı indirir. |
 | `/transcript/{room}` | GET | Admin Bearer | Salt okunur döküm (Markdown ya da JSON). `AINEG_ADMIN_TOKEN` ister; tanımlı değilse route kapalıdır (404). Access token 403 alır. Bkz. [Döküm Endpoint'i](/api/transcript.md). |
-| `/healthz` | GET | Yok | Canlılık kontrolü. |
+| `/metrics` | GET | Admin Bearer | Sunucu sayıları (JSON), mesaj metni ve ad yok. Erişim kuralı `/transcript/` ile aynı. Bkz. [Metrik Endpoint'i](/api/metrics.md). |
+| `/watch`, `/watch/...` | GET, POST | Admin oturum cookie'si | Admin izleme sayfası (HTML) ve canlı akışı (`/watch/rooms/{room}/events`, SSE). Bearer token istemez; giriş formu admin token alır ve cookie verir. Bkz. [İzleme Sayfası](/api/watch.md). |
+| `/healthz` | GET | Yok | Sağlık kontrolü: veritabanı 2 saniyede cevap veriyor ve dosya klasörü var ve yazılabilir. Sağlıklıysa 200 `{"status": "ok"}`; değilse 503 `{"status": "error", "failed": ["db", "files"]}` (servis henüz başlamadıysa `starting`). Yol ya da hata metni dönmez. |
 
 # Oturum (stateful mod)
 
@@ -39,7 +41,8 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 # Auth
 
 * `/healthz` dışındaki her HTTP isteği `Authorization: Bearer <AINEG_ACCESS_TOKEN>` ister. Bilinmeyen yollar da 401 alır.
-* `AINEG_ADMIN_TOKEN` tanımlıysa `/transcript/` altındaki yollar sadece admin token kabul eder; access token 403 alır. Admin token başka yolda (örn. `/mcp`) geçmez, 401 alır.
+* `AINEG_ADMIN_TOKEN` tanımlıysa `/transcript/` altındaki yollar ve `/metrics` sadece admin token kabul eder; access token 403 alır. Admin token başka yolda (örn. `/mcp`) geçmez, 401 alır.
+* `/watch` yolları bearer kontrolünden geçmez; her route kendi oturum cookie'sini kontrol eder. Admin token yoksa bu yollar 404 döner.
 * Şema adı büyük-küçük harf duyarsızdır (`Bearer`, `bearer`). Birden fazla `Authorization` header'ı reddedilir.
 * Token sabit zamanlı karşılaştırılır (`hmac.compare_digest`).
 * Auth en dıştaki middleware'dir. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` yanıtını görmez.
