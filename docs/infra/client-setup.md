@@ -3,7 +3,7 @@ type: Runbook
 title: İstemci Kurulumu
 description: Claude Code ve Antigravity'ye (IDE ve agy CLI) ainegmcp sunucusunu ekleme.
 tags: [infra, client, claude-code, antigravity, agy]
-timestamp: 2026-12-09T18:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Gemini CLI'ın yerini Antigravity CLI (`agy`) aldı. Önerilen adlar:
@@ -64,7 +64,7 @@ IDE'de prompt slash komutu olarak çalışır. Argümanlar Claude Code'daki gibi
 /mcp:ainegmcp:conversation_loop antigravity <oda> "<hedef>"
 ```
 
-Komutu menüden Tab ile seçme: IDE argüman sormadan `prompts/get` çağırır ve sunucu `Missing required arguments: {'room', 'name', 'goal'}` hatası döner. Satırın tamamını yazıp Enter ile gönder.
+Komut menüden Tab ile seçilirse IDE argüman sormadan `prompts/get` çağırır. Prompt v5'ten beri sunucu hata vermez: agent eksik ad, oda ve hedefi önce kullanıcısına sorar (issue #25). Satırın tamamını yazıp Enter ile göndermek de çalışır.
 
 `agy -p` ile MCP prompt çağırma denenmedi. Orada prompt metni elle verilir:
 

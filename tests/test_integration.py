@@ -117,8 +117,8 @@ async def _run(
         ca = await client(stack, base, **{"X-Agent-Name": "alpha"})
         cb = await client(stack, base)
         await ok(cb, "join", name="beta", about="virtual agent")
-        assert "(prompt v4)" in await _prompt_text(ca, "alpha")
-        assert "(prompt v4)" in await _prompt_text(cb, "beta")
+        assert "(prompt v5)" in await _prompt_text(ca, "alpha")
+        assert "(prompt v5)" in await _prompt_text(cb, "beta")
 
         alpha = VirtualAgent(ca, "alpha", alpha_steps, summary="alpha summary")
         beta = VirtualAgent(cb, "beta", beta_steps, summary="beta summary")

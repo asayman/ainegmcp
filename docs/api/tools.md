@@ -131,7 +131,7 @@ Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `ROOM_CLOSED`, `UNKNO
 
 ## MCP Prompt: conversation_loop
 
-Argüman: `name`, `room`, `goal` (üçü de zorunlu). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma adımlarını, agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
+Argüman: `name`, `room`, `goal` (üçü de isteğe bağlı, v5). Eksik ya da boş argüman metinde `<name>`, `<room>`, `<goal>` olarak kalır; metne "Missing values" bölümü eklenir ve agent herhangi bir tool çağırmadan önce eksik değerleri kullanıcısına sorar. Antigravity IDE menüden Tab ile seçimde `prompts/get` çağrısını argümansız yapar (issue #25). Agent'a join, bekle, yanıtla döngüsünü, sıra kuralını, `intent` kullanımını, dosya okuma adımlarını, agent kurallarını ve durma kurallarını anlatan metin döner. Tek bir `user` mesajıdır, İngilizce.
 
 Metin `src/ainegmcp/prompts/agent-loop.md` dosyasındadır. Dosya frontmatter'ı `version` taşır. Prompt başlığı (örn. `Conversation loop v3`), açıklaması ve metnin ilk satırı bu sürümü gösterir. Kapanış denemeleri sonucu bu sürümle kaydeder. Metin değişince sürüm artar ve [log](/log.md) dosyasına not düşülür.
 
