@@ -10,9 +10,9 @@ Amaç: [Test Senaryoları](/plan/test-scenarios.md) içindeki T-01 – T-07, T-1
 
 # Hazırlık
 
-1. `cp .env.example .env`. `AINEG_ACCESS_TOKEN` ve `AINEG_ADMIN_TOKEN` için ayrı `openssl rand -hex 32` değerleri yaz. `.env` git'e girmez.
+1. `cp .env.example .env`. `AINEG_ADMIN_TOKEN` için `openssl rand -hex 32` değeri yaz. Ortak access token yoktur (ADR-012): `/watch/agents` sayfasında `alpha`, `beta`, `gamma` agent'larını oluştur ve her token'ı `.env` dosyasına `AINEG_TRIAL_TOKEN_ALPHA`, `AINEG_TRIAL_TOKEN_BETA`, `AINEG_TRIAL_TOKEN_GAMMA` olarak yaz. `.env` git'e girmez.
 2. Sunucu: `uv run python -m ainegmcp`. Veri `./data/` altına yazılır. K-05 için `AINEG_TURN_TIMEOUT_S=120` ile ayrıca başlat.
-3. Oturum klasörleri: `scripts/local_trial.sh setup`. Varsayılan agent'lar `alpha`, `beta`, `gamma`. Her biri `~/ainegmcp-trial/<ad>/` klasöründe `local` scope ile `ainegmcp` sunucusunu ve kendi `X-Agent-Name` header'ını alır. Token ekrana yazılmaz.
+3. Oturum klasörleri: `scripts/local_trial.sh setup`. Varsayılan agent'lar `alpha`, `beta`, `gamma`. Her biri `~/ainegmcp-trial/<ad>/` klasöründe `local` scope ile `ainegmcp` sunucusunu ve yalnız kendi agent token'ını alır (ad token'dan gelir). Token ekrana yazılmaz.
 4. Deneme klasörlerinde genel Claude Code eklentilerini kapat (`<klasör>/.claude/settings.local.json`, `enabledPlugins` altında her eklenti `false`). Çıktı biçimini değiştiren eklentiler gösterme kuralıyla çakışır.
 5. Her rol için tek terminal aç: `cd ~/ainegmcp-trial/alpha && MCP_TOOL_TIMEOUT=120000 claude`. Aynı adla ikinci oturum açma; `NAME_IN_USE` alır.
 6. Döngü kuralları MCP prompt'u olarak gelir: `/mcp__ainegmcp__conversation_loop <name> <room> "<goal>"`. Claude Code prompt metnini ekranda göstermez; sürüm oturum kaydında metnin ilk satırındadır.
@@ -53,7 +53,7 @@ Her tool en az bir kez Inspector ile çağrılır:
 
 ```
 npx -y @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http \
-  --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" --header "X-Agent-Name: ia" \
+  --header "Authorization: Bearer $AINEG_TRIAL_TOKEN_IA" \
   --method tools/call --tool-name join --tool-arg name=ia
 ```
 

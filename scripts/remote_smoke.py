@@ -6,8 +6,15 @@ T-15 in a second room: a 20 MB upload and download through the proxy and
 the file error codes. Last, a 60 s long-poll through the proxy.
 T-06, T-07, T-13 and T-14 need real agent sessions; see docs/plan/kvm2-trial.md.
 
-Reads AINEG_PUBLIC_URL, AINEG_ACCESS_TOKEN and AINEG_ADMIN_TOKEN from the
-environment. Tokens are never printed. Exit code 0 when every check passes.
+Reads AINEG_PUBLIC_URL, AINEG_ADMIN_TOKEN and AINEG_SMOKE_AGENTS from the
+environment (ADR-012: no shared access token). AINEG_SMOKE_AGENTS is exactly
+six comma-separated `name=token` pairs, used in order for the roles A, B, G
+(conversation), FA, FB (files) and LP (long-poll). Tokens are never printed.
+Exit code 0 when every check passes.
+
+The agent names are fixed, so a name is held for 120 s after its last activity:
+rerun only after a pause of at least 130 s. The six names must be created on
+/watch/agents by one user (or assigned to a user by the admin) beforehand.
 
     uv run python scripts/remote_smoke.py [--skip-longpoll] [--skip-files]
 """
@@ -25,16 +32,37 @@ import httpx2
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
-BASE = os.environ["AINEG_PUBLIC_URL"].rstrip("/")
-ACCESS = os.environ["AINEG_ACCESS_TOKEN"]
-ADMIN = os.environ["AINEG_ADMIN_TOKEN"]
-# Names are held for 120 s after the last activity, so every run uses new ones.
+
+
+def _need(key: str) -> str:
+    value = os.environ.get(key, "").strip()
+    if not value:
+        sys.exit(f"missing environment variable {key}")
+    return value
+
+
+def _agents() -> list[tuple[str, str]]:
+    pairs = [p.strip() for p in _need("AINEG_SMOKE_AGENTS").split(",") if p.strip()]
+    if len(pairs) != 6:
+        sys.exit(f"AINEG_SMOKE_AGENTS needs exactly 6 name=token pairs, got {len(pairs)}")
+    out = []
+    for i, pair in enumerate(pairs, 1):
+        name, sep, token = pair.partition("=")
+        if not sep or not name.strip() or not token.strip():
+            sys.exit(f"AINEG_SMOKE_AGENTS pair {i} is not name=token")
+        out.append((name.strip(), token.strip()))
+    return out
+
+
+BASE = _need("AINEG_PUBLIC_URL").rstrip("/")
+ADMIN = _need("AINEG_ADMIN_TOKEN")
+AGENTS = _agents()
+(A, TA), (B, TB), (G, TG), (FA, TFA), (FB, TFB), (LP, TLP) = AGENTS
+# Agent names are fixed (held 120 s); room names keep the timestamp.
 TS = int(time.time()) % 100000
 ROOM = f"smoke-{TS}"
 FROOM = f"smokef-{TS}"
 BIG_MB = 20  # AINEG_MAX_FILE_MB default
-A, B, G = f"sa-{TS}", f"sb-{TS}", f"sg-{TS}"
-FA, FB = f"sfa-{TS}", f"sfb-{TS}"  # a name stays bound to its session
 results: list[tuple[str, bool, str]] = []
 
 
@@ -43,8 +71,10 @@ def record(tid: str, passed: bool, note: str) -> None:
     print(f"{tid}: {'PASS' if passed else 'FAIL'} - {note}", flush=True)
 
 
-async def client(stack: AsyncExitStack, name: str) -> Client:
-    headers = {"Authorization": f"Bearer {ACCESS}", "X-Agent-Name": name}
+async def client(stack: AsyncExitStack, token: str, claim: str | None = None) -> Client:
+    headers = {"Authorization": f"Bearer {token}"}
+    if claim is not None:
+        headers["X-Agent-Name"] = claim
     http = await stack.enter_async_context(httpx2.AsyncClient(headers=headers, timeout=90))
     transport = streamable_http_client(f"{BASE}/mcp", http_client=http)
     return await stack.enter_async_context(Client(transport, mode="auto"))
@@ -63,9 +93,14 @@ async def must(c: Client, tool: str, **args: Any) -> Any:
 
 async def conversation() -> None:
     async with AsyncExitStack() as st:
-        a, b, g = await client(st, A), await client(st, B), await client(st, G)
+        a, b, g = await client(st, TA), await client(st, TB), await client(st, TG)
         for c in (a, b, g):
-            await must(c, "list_rooms")  # X-Agent-Name auto-join
+            await must(c, "list_rooms")  # the token's name auto-joins
+
+        liar = await client(st, TA, claim=B)  # A's token, B's name
+        is_error, body = await call(liar, "list_rooms")
+        record("NAME_NOT_OWNED", is_error and body.get("code") == "NAME_NOT_OWNED",
+               f"A's token + B's X-Agent-Name -> {body.get('code')}")
 
         await must(a, "create_room", name=ROOM, members=[B], topic="deploy smoke")
         hist = await must(b, "read_history", room=ROOM)
@@ -106,8 +141,8 @@ async def conversation() -> None:
 
 async def files() -> None:
     async with AsyncExitStack() as st:
-        a, b = await client(st, FA), await client(st, FB)
-        await must(b, "list_rooms")  # X-Agent-Name auto-join
+        a, b = await client(st, TFA), await client(st, TFB)
+        await must(b, "list_rooms")  # token auto-join
         await must(a, "create_room", name=FROOM, members=[FB], topic="file smoke")
         await must(b, "wait_for_messages", room=FROOM, timeout_s=1)
 
@@ -158,7 +193,7 @@ async def files() -> None:
 
 async def longpoll() -> None:
     async with AsyncExitStack() as st:
-        c = await client(st, f"lp-{TS}")
+        c = await client(st, TLP)
         t0 = time.monotonic()
         body = await must(c, "wait_for_messages", room="lobby", timeout_s=60)
         took = time.monotonic() - t0
@@ -171,11 +206,13 @@ async def main() -> int:
         record("healthz", r.status_code == 200, f"{r.status_code}")
         r = await h.post("/mcp")
         record("T-01", r.status_code == 401, f"no token POST /mcp -> {r.status_code}")
+        r = await h.post("/mcp", headers={"Authorization": "Bearer aineg_bogus_" + "0" * 32})
+        record("unknown-token", r.status_code == 401, f"bogus bearer POST /mcp -> {r.status_code}")
     await conversation()
     async with httpx2.AsyncClient(base_url=BASE, timeout=20) as h:
-        r1 = await h.get(f"/transcript/{ROOM}", headers={"Authorization": f"Bearer {ACCESS}"})
+        r1 = await h.get(f"/transcript/{ROOM}", headers={"Authorization": f"Bearer {TA}"})
         r2 = await h.get(f"/transcript/{ROOM}", headers={"Authorization": f"Bearer {ADMIN}"})
-        record("T-17", (r1.status_code, r2.status_code) == (403, 200), f"access {r1.status_code}, admin {r2.status_code}")
+        record("T-17", (r1.status_code, r2.status_code) == (403, 200), f"agent token {r1.status_code}, admin {r2.status_code}")
     if "--skip-files" not in sys.argv:
         await files()
     if "--skip-longpoll" not in sys.argv:

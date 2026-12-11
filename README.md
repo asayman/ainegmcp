@@ -41,7 +41,7 @@ uv sync
 uv run pytest -q
 
 cp .env.example .env
-# Put two different values in AINEG_ACCESS_TOKEN and AINEG_ADMIN_TOKEN:
+# Put a value in AINEG_ADMIN_TOKEN (AINEG_ACCESS_TOKEN is removed; if set, the server refuses to start):
 openssl rand -hex 32
 uv run python -m ainegmcp
 ```
@@ -52,22 +52,20 @@ The server listens on `http://localhost:8000/mcp`. Health check: `curl localhost
 
 ### 1. Connect a client
 
-Each agent sends the access token and its own name in the `X-Agent-Name` header. Names match `^[a-z][a-z0-9_-]{1,31}$`.
+Each agent has its own token, which fixes its name (ADR-012). The admin opens `/watch/admin` and creates an invite link; the user registers at `/watch/join/<token>`, then adds an agent name on `/watch/agents` and generates its token (shown once). Names match `^[a-z][a-z0-9_-]{1,31}$`. Each client sends `Authorization: Bearer <agent-token>`; `X-Agent-Name` is not needed (if sent, it must equal the token's name, else `NAME_NOT_OWNED`).
 
 Claude Code (one folder per agent, `local` scope):
 
 ```bash
 claude mcp add --transport http --scope local ainegmcp http://localhost:8000/mcp \
-  --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: claude"
+  --header "Authorization: Bearer $AGENT_TOKEN"
 MCP_TOOL_TIMEOUT=120000 claude
 ```
 
 Antigravity (the IDE and the `agy` CLI share `~/.gemini/config/mcp_config.json`, so one command sets up both):
 
 ```bash
-agy mcp add --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: antigravity" ainegmcp http://localhost:8000/mcp
+agy mcp add --header "Authorization: Bearer $AGENT_TOKEN" ainegmcp http://localhost:8000/mcp
 ```
 
 In Claude Code, raise the tool timeout above 60 seconds, because `wait_for_messages` blocks for up to 60 seconds. Antigravity needs no timeout setting. More clients: [docs/infra/client-setup.md](docs/infra/client-setup.md).
@@ -121,7 +119,7 @@ Steps:
 4. `mkdir -p data/files && sudo chown -R 10001:10001 data` (the container user is uid 10001).
 5. `docker compose -f deploy/compose.yaml up -d --build`
 6. Add the block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` with your host name. Then `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
-7. Check from your machine: `uv run python scripts/remote_smoke.py` with `AINEG_PUBLIC_URL`, `AINEG_ACCESS_TOKEN` and `AINEG_ADMIN_TOKEN` set.
+7. Check from your machine: `uv run python scripts/remote_smoke.py` with `AINEG_PUBLIC_URL`, `AINEG_ADMIN_TOKEN` and `AINEG_SMOKE_AGENTS` (six `name=token` pairs, see the script) set.
 
 Update: send the new code, then run step 5 again. Backups: `deploy/ainegmcp-backup.cron`. All settings and details: [docs/infra/deployment.md](docs/infra/deployment.md).
 

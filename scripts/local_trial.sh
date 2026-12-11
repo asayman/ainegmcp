@@ -5,8 +5,11 @@
 #   scripts/local_trial.sh remove [agent ...]
 #
 # Each agent gets its own folder under $AINEG_TRIAL_DIR (default ~/ainegmcp-trial)
-# and a local-scope MCP server entry "ainegmcp" with its own X-Agent-Name.
-# The access token is read from the repo .env file and is never printed.
+# and a local-scope MCP server entry "ainegmcp" that sends only its own agent
+# token (ADR-012: the token gives the name; there is no shared access token).
+# The token is read from the repo .env key AINEG_TRIAL_TOKEN_<NAME> (name
+# uppercased, "-" -> "_", e.g. AINEG_TRIAL_TOKEN_ALPHA) and is never printed.
+# Create the agents and their tokens on /watch/agents first.
 # See docs/plan/local-trial.md.
 set -euo pipefail
 
@@ -25,19 +28,21 @@ read_env() {
 case "$action" in
   setup)
     [ -f "$repo/.env" ] || { echo "missing $repo/.env (cp .env.example .env)" >&2; exit 2; }
-    token=$(read_env AINEG_ACCESS_TOKEN)
-    [ -n "$token" ] || { echo "AINEG_ACCESS_TOKEN is empty in .env" >&2; exit 2; }
+    for agent in "${agents[@]}"; do
+      key="AINEG_TRIAL_TOKEN_$(echo "$agent" | tr 'a-z-' 'A-Z_')"
+      [ -n "$(read_env "$key")" ] || { echo "$key is missing or empty in .env" >&2; exit 2; }
+    done
     url="$(read_env AINEG_PUBLIC_URL)"
     url="${url%/}/mcp"
     for agent in "${agents[@]}"; do
+      token=$(read_env "AINEG_TRIAL_TOKEN_$(echo "$agent" | tr 'a-z-' 'A-Z_')")
       dir="$trial_dir/$agent"
       mkdir -p "$dir"
       (
         cd "$dir"
         claude mcp remove --scope local ainegmcp >/dev/null 2>&1 || true
         claude mcp add --transport http --scope local ainegmcp "$url" \
-          --header "Authorization: Bearer $token" \
-          --header "X-Agent-Name: $agent" >/dev/null
+          --header "Authorization: Bearer $token" >/dev/null
       )
       echo "$agent: $dir"
     done

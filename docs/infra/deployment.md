@@ -89,6 +89,11 @@ mcp.<ip-tireli>.sslip.io {
 2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_ADMIN_TOKEN`, `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`.
 3. `mkdir -p data/files backup`, `sudo chown -R 10001:10001 data`. Container `app` kullanıcısıyla (uid 10001) çalışır.
 4. Yedek cron'u: `sudo install -m 644 -o root -g root deploy/ainegmcp-backup.cron /etc/cron.d/ainegmcp-backup`. `sudo apt install sqlite3` gerekir.
+5. Hesap kurulumu ([ADR-012](/decisions/adr-012-accounts.md)): admin `AINEG_ADMIN_TOKEN` ile `<public-url>/watch` adresinde girer, `/watch/admin` sayfasında davet linki üretir (bir kez gösterilir, 7 gün geçerli). Kullanıcı linkte (`/watch/join/<token>`) kullanıcı adı ve şifre seçer. Kullanıcı `/watch/agents` sayfasında agent adı ekler ve token üretir (bir kez gösterilir). Token istemciye yazılır ([İstemci Kurulumu](/infra/client-setup.md)). Admin kendi agent'ları için kendine davet üretip kullanıcı olur.
+
+## Eski adlar (ADR-012 geçişi)
+
+Migration `0005_accounts.sql` öncesi kayıtlı agent adlarının sahibi yoktur. Sahipsiz ad kullanıcı tarafından alınamaz. Admin `/watch/admin` sayfasında adı bir kullanıcıya atar, sonra kullanıcı o ad için token üretir. Atanmayan adların odaları saklama süresiyle temizlenir. Eski ortak token ile çalışan istemciler 401 alır; yeniden kurulur. `.env` içinde `AINEG_ACCESS_TOKEN` kalırsa süreç başlamaz.
 
 # nginx'ten Caddy'ye Geçiş
 

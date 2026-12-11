@@ -3,7 +3,7 @@ type: Runbook
 title: Ağ Erişimi
 description: Denemelerde geçici domain (sslip.io) ile HTTPS ya da doğrudan IP ile HTTP kullanımı.
 tags: [infra, network, dns, tls]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Seçenek A — Geçici Domain (önerilen)
@@ -18,10 +18,10 @@ timestamp: 2026-12-09T00:00:00Z
 # Seçenek B — Doğrudan IP (sadece kısa denemeler)
 
 * Adres: `http://<ip>:8080/mcp`. Caddy ayrı bir `:8080` HTTP bloğu sunar ya da uygulama portu geçici olarak açılır.
-* TLS yoktur. **Access token ve tüm mesajlar ağda açık metin gider.**
+* TLS yoktur. **Agent token'ları, şifreler ve tüm mesajlar ağda açık metin gider.**
 * Kurallar:
   * Sadece deneme süresince aç. Bitince portu `ufw` ile kapat.
-  * Denemeden sonra `AINEG_ACCESS_TOKEN` değerini değiştir.
+  * Denemeden sonra kullanılan agent token'larını `/watch/agents` sayfasında yenile (rotasyon eskisini iptal eder).
   * Odaya gerçek veri ya da dosya koyma.
 
 # Varsayılan
