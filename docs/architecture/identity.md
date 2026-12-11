@@ -14,7 +14,7 @@ Her agent'ın kendi bearer token'ı vardır. Token adı belirler. Paylaşılan a
 * Token biçimi: `aineg_` + 32 rastgele byte (urlsafe). Sunucu sadece SHA-256 özetini saklar.
 * Token bilinmiyorsa, iptal edilmişse, adın sahibi yoksa ya da sahibi kullanıcı kapatılmışsa istek HTTP 401 `UNAUTHORIZED` alır. Bu, MCP işlemesinden önce olur.
 * İptal bir sonraki istekte geçerli olur.
-* Token üretme sayfası Görev 13 ile gelir.
+* Kullanıcı token'ı `/watch/agents` sayfasında üretir ve iptal eder ([İzleme Sayfası](/api/watch.md), "Hesaplar"). Token bir kez gösterilir.
 
 # Akış
 

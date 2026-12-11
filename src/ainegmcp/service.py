@@ -75,6 +75,7 @@ HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
 MIN_PASSWORD_CHARS = 12  # ADR-012
 MAX_PASSWORD_CHARS = 1024  # scrypt input stays small
 LINK_TTL_DAYS = 7  # invite and reset links
+MAX_AGENTS_PER_USER = 10  # ADR-012
 # Checked when the username is unknown or disabled, so a failed login costs
 # the same scrypt time either way (no username probing by timing).
 _DUMMY_PASSWORD_HASH = accounts.hash_password(secrets.token_urlsafe(16))
@@ -678,6 +679,76 @@ class Service:
         async with self.db.read() as c:
             users = await db.list_users(c)
             return [(u, len(await db.list_owned_agents(c, u.id))) for u in users]
+
+    # --- agent names and tokens (ADR-012) ----------------------------------
+
+    async def agent_rows(self, user_id: int) -> list[tuple[db.Agent, db.AgentToken | None]]:
+        """The user's agent names, each with its live token (None if it has none)."""
+        async with self.db.read() as c:
+            agents = await db.list_owned_agents(c, user_id)
+            return [(a, await db.live_agent_token(c, a.name)) for a in agents]
+
+    async def _open_user(self, c: db.Conn, user_id: int) -> db.User:
+        user = await db.get_user(c, user_id)
+        if user is None or user.disabled_at is not None:
+            raise ServiceError("USER_NOT_FOUND", "No open account with this id.")
+        return user
+
+    async def add_agent(self, user_id: int, name: str) -> db.Agent:
+        """Give a new, globally unique agent name to the user (at most MAX_AGENTS_PER_USER).
+
+        A name that exists, owned by anyone or unowned, raises NAME_TAKEN.
+        """
+        if not NAME_RE.match(name):
+            raise ServiceError("INVALID_NAME", "Agent name must match ^[a-z][a-z0-9_-]{1,31}$.")
+        async with self.db.transaction() as c:
+            await self._open_user(c, user_id)
+            if len(await db.list_owned_agents(c, user_id)) >= MAX_AGENTS_PER_USER:
+                raise ServiceError(
+                    "AGENT_LIMIT", f"A user can have at most {MAX_AGENTS_PER_USER} agents."
+                )
+            agent = await db.claim_agent(c, name, user_id)
+        if agent is None:
+            raise ServiceError("NAME_TAKEN", f"{name!r} is taken.")
+        return agent
+
+    async def _owned(self, c: db.Conn, user_id: int, name: str) -> db.Agent:
+        await self._open_user(c, user_id)
+        agent = await db.get_agent(c, name)
+        if agent is None or agent.owner_id != user_id:
+            raise ServiceError("AGENT_NOT_FOUND", f"You have no agent named {name!r}.")
+        return agent
+
+    async def issue_agent_token(self, user_id: int, name: str) -> str:
+        """A new token for the user's agent; the old one is revoked. Returns the plain token once."""
+        token = accounts.new_agent_token()
+        async with self.db.transaction() as c:
+            await self._owned(c, user_id, name)
+            await db.issue_agent_token(c, accounts.token_hash(token), name)
+        return token
+
+    async def revoke_agent_token(self, user_id: int, name: str) -> bool:
+        """Revoke the user's agent's live token. False if it had none."""
+        async with self.db.transaction() as c:
+            await self._owned(c, user_id, name)
+            return await db.revoke_agent_token(c, name)
+
+    async def unowned_agents(self) -> list[str]:
+        """Agent names registered before accounts, with no owner (`system` excluded)."""
+        async with self.db.read() as c:
+            return [a.name for a in await db.list_unowned_agents(c)]
+
+    async def assign_agent(self, user_id: int, name: str) -> db.Agent:
+        """Admin: give an unowned name to an open user.
+
+        The user's agent limit does not apply: the admin decides.
+        """
+        async with self.db.transaction() as c:
+            await self._open_user(c, user_id)
+            agent = await db.assign_agent_owner(c, name, user_id)
+        if agent is None:
+            raise ServiceError("AGENT_NOT_FOUND", f"No unowned agent named {name!r}.")
+        return agent
 
     # --- identity -----------------------------------------------------------
 

@@ -27,7 +27,10 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 * **Sıfırlama**: admin kullanıcı satırında "Sıfırlama linki üret" der (`POST /watch/admin/users/{id}/reset`). Aynı `/watch/join/<token>` yolu, sadece şifre alanlarıyla. Yeni şifre kullanıcının açık oturumlarını bitirir. Kapalı hesaba sıfırlama linki üretilmez (409).
 * **Kapatma**: `POST /watch/admin/users/{id}/disable`. Kullanıcı giriş yapamaz, oturumları biter, agent'larının bütün token'ları iptal olur (MCP 401).
 * Link token'ı yolda durduğu için access log'da `/watch/join/***` olarak geçer; `Referrer-Policy: no-referrer` onu başka sitelere göndermez.
-* Kullanıcı oturumu şimdilik sadece kendi ana sayfasını görür. Oda sayfaları, dosya indirme ve canlı akış admin'indir (kullanıcı oda sayfasında giriş sayfasına yönlenir, akışta 401); kullanıcı görünümü Görev 14 ile gelir. `/watch/admin` kullanıcıya 404.
+* **Agent adları**: kullanıcı `/watch/agents` sayfasında ad ekler (`POST /watch/agents`, alan `name`). Ad `^[a-z][a-z0-9_-]{1,31}$` kuralına uyar ve global tekildir: başka kullanıcının adı, sahipsiz ad ve `system` reddedilir (400). Kullanıcı başına en çok 10 ad. Ad silinmez.
+* **Token**: "Token üret" (`POST /watch/agents/{ad}/token`) yeni token'ı sadece o yanıtta bir kez gösterir; sayfa sonra token'ı bir daha göstermez (`Cache-Control: no-store`). Yeni token eskisini iptal eder (rotasyon). "İptal et" (`POST /watch/agents/{ad}/revoke`) geçerli token'ı iptal eder; sonraki MCP isteği 401. Liste: ad, token durumu, token'ın son kullanımı (en çok dakikada bir yazılır), adın son görülmesi. Başka kullanıcının ya da sahipsiz adın token işlemleri 404. `/watch/agents` admin'e 404.
+* **Sahipsiz ad**: hesaplardan önce kaydolmuş adların sahibi yoktur. Admin `/watch/admin` sayfasında böyle bir adı açık bir kullanıcıya atar (`POST /watch/admin/agents`, alanlar `name`, `user_id`). Atama 10 sınırına bakmaz; sahipli ya da bilinmeyen ad 409.
+* Kullanıcı oturumu şimdilik sadece kendi ana sayfasını ve agent sayfasını görür. Oda sayfaları, dosya indirme ve canlı akış admin'indir (kullanıcı oda sayfasında giriş sayfasına yönlenir, akışta 401); kullanıcı görünümü Görev 14 ile gelir. `/watch/admin` kullanıcıya 404.
 
 # Route'lar
 
@@ -42,6 +45,10 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 | `GET /watch/admin` | Admin: kullanıcılar (ad, agent sayısı, açılış, durum) ve davet düğmesi. |
 | `POST /watch/admin/invites` | Admin: davet linki üretir ve bir kez gösterir. |
 | `POST /watch/admin/users/{id}/reset`, `/disable` | Admin: sıfırlama linki ya da hesabı kapatma. |
+| `POST /watch/admin/agents` | Admin: sahipsiz agent adını kullanıcıya atar. |
+| `GET /watch/agents` | Kullanıcı: agent adları ve token durumları. |
+| `POST /watch/agents` | Kullanıcı: yeni agent adı ekler. |
+| `POST /watch/agents/{ad}/token`, `/revoke` | Kullanıcı: token üretir (bir kez gösterilir, eskisini iptal eder) ya da iptal eder. |
 | `GET`, `POST /watch/join/{token}` | Davet ile kayıt ya da sıfırlama linki ile yeni şifre. |
 
 # Canlı olay akışı

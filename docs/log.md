@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (57)
+* **Update**: Faz 4, Görev 13: agent token sayfası `/watch/agents` ([İzleme Sayfası](/api/watch.md)). Kullanıcı global tekil ad ekler (en çok 10; başka kullanıcının adı, sahipsiz ad ve `system` reddedilir), token üretir (bir kez gösterilir, eskisini iptal eder) ve iptal eder. Liste token'ın son kullanımını gösterir. Admin sahipsiz adı `/watch/admin` sayfasından kullanıcıya atar (`POST /watch/admin/agents`); atama 10 sınırına bakmaz. [Kimlik](/architecture/identity.md) güncellendi.
+
 ## 2026-12-12 (56)
 * **Update**: Faz 4, Görev 12: kayıt ve giriş ([İzleme Sayfası](/api/watch.md), "Hesaplar"). Admin `/watch/admin` sayfasından davet ve sıfırlama linki üretir (bir kez gösterilir, 7 gün, tek kullanım, sadece hash saklanır) ve kullanıcıyı kapatır (oturumları biter, agent token'ları iptal). `/watch/join/<token>` kayıt ve yeni şifre formu; link token'ı access log'da maskelenir. Kullanıcı adı ve şifre ile giriş; hatalı deneme sınırı kullanıcı adı ve IP başına dakikada 10; bilinmeyen ad da scrypt süresi kadar bekletilir. Her POST `Origin` kontrolünden geçer.
 * **Note**: Kullanıcı oturumu şimdilik sadece kendi ana sayfasını görür; oda sayfaları Görev 14'e kadar admin'indir. Oturum sınırı 64'ten 256'ya çıktı.

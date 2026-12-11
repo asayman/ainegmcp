@@ -95,6 +95,12 @@ JOIN_ERRORS = {
     "INVALID_ARGUMENT": "Şifre çok uzun.",
     "USERNAME_TAKEN": "Bu kullanıcı adı alınmış. Başka bir ad seç.",
 }
+AGENT_ERRORS = {
+    "INVALID_NAME": "Ad kurala uymuyor: küçük harfle başlar, 2-32 karakter, sadece a-z, 0-9, _ ve -.",
+    "NAME_TAKEN": "Bu ad alınmış. Başka bir ad seç.",
+    "AGENT_LIMIT": f"En çok {html.MAX_AGENTS} agent ekleyebilirsin.",
+    "AGENT_NOT_FOUND": "Bu adda agent'ın yok.",
+}
 ADMIN = "admin"  # session principal of the admin; a user session holds the user id
 
 Principal = str | int
@@ -238,6 +244,9 @@ class Watch:
             (html.ADMIN_PATH, ["GET"], self.admin),
             (html.INVITES_PATH, ["POST"], self.invite),
             ("/watch/admin/users/{user_id:int}/{action}", ["POST"], self.user_action),
+            (html.ADMIN_AGENTS_PATH, ["POST"], self.assign),
+            (html.AGENTS_PATH, ["GET", "POST"], self.agents),
+            (html.AGENTS_PATH + "/{name}/{action}", ["POST"], self.agent_action),
             ("/watch/static/{name}", ["GET"], self.static),
             ("/watch/rooms/{room}", ["GET"], self.room),
             ("/watch/rooms/{room}/events", ["GET"], self.events),
@@ -395,7 +404,10 @@ class Watch:
             )
             for u, n in await self._service().user_rows()
         ]
-        return _page(html.admin_page(rows, new_link=new_link, notice=notice), status)
+        unowned = await self._service().unowned_agents()
+        return _page(
+            html.admin_page(rows, new_link=new_link, notice=notice, unowned=unowned), status
+        )
 
     def _admin_post(self, request: Request) -> Response | None:
         """None if this is an admin POST from our own page, else the refusal."""
@@ -440,6 +452,102 @@ class Watch:
         except ServiceError:
             return await self._admin_page(notice=f"{user.username} hesabı kapalı.", status=409)
         return await self._admin_page(new_link=self._link(token, invite, user.username))
+
+    async def assign(self, request: Request) -> Response:
+        """Admin gives an unowned agent name (registered before accounts) to a user."""
+        refused = self._admin_post(request)
+        if refused is not None:
+            return refused
+        form = await self._form(request) or {}
+        name = form.get("name", "")
+        try:
+            agent = await self._service().assign_agent(int(form.get("user_id", "")), name)
+        except (ValueError, ServiceError):
+            return await self._admin_page(notice=f"{name} atanamadı.", status=409)
+        user = await self._service().get_user(agent.owner_id)  # type: ignore[arg-type]
+        owner = user.username if user is not None else ""
+        return await self._admin_page(notice=f"{name} adı {owner} kullanıcısına atandı.")
+
+    # --- Agent names and tokens (ADR-012) ----------------------------------------
+
+    async def _user(self, request: Request) -> db.User | Response:
+        """The signed-in open user, or the response for anyone else.
+
+        No session: login page. Admin: 404 (the admin has no agents). A
+        disabled user's session ends. A POST must come from our own pages.
+        """
+        principal = self._principal(request)
+        if principal is None:
+            return _redirect(html.LOGIN_PATH)
+        if principal == ADMIN:
+            return _page(html.not_found_page("agents"), 404)
+        user = await self._service().get_user(int(principal))
+        if user is None or user.disabled_at is not None:
+            self.sessions.end(request.cookies.get(COOKIE))
+            return _redirect(html.LOGIN_PATH)
+        if request.method == "POST" and self._foreign(request):
+            return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
+        return user
+
+    async def _agents_page(
+        self,
+        user: db.User,
+        *,
+        new_token: html.NewToken | None = None,
+        error: str | None = None,
+        notice: str | None = None,
+        name: str = "",
+        status: int = 200,
+    ) -> Response:
+        rows = [
+            html.AgentRow(
+                name=a.name, created_at=a.created_at, last_seen=a.last_seen,
+                token_created_at=t.created_at if t else None,
+                token_last_used_at=t.last_used_at if t else None,
+            )
+            for a, t in await self._service().agent_rows(user.id)
+        ]
+        body = html.agents_page(
+            user.username, rows, new_token=new_token, error=error, notice=notice, name=name
+        )
+        return _page(body, status)
+
+    async def agents(self, request: Request) -> Response:
+        """GET: the user's agent names. POST: add a name (form field `name`)."""
+        user = await self._user(request)
+        if isinstance(user, Response):
+            return user
+        if request.method == "GET":
+            return await self._agents_page(user)
+        form = await self._form(request) or {}
+        name = form.get("name", "").strip()
+        try:
+            await self._service().add_agent(user.id, name)
+        except ServiceError as err:
+            message = AGENT_ERRORS.get(err.code, err.message)
+            return await self._agents_page(user, error=message, name=name, status=400)
+        return await self._agents_page(user, notice=f"{name} eklendi. Şimdi token üret.")
+
+    async def agent_action(self, request: Request) -> Response:
+        """`token`: new token, shown once in this response only. `revoke`: revoke the live token."""
+        user = await self._user(request)
+        if isinstance(user, Response):
+            return user
+        name = request.path_params["name"]
+        action = request.path_params["action"]
+        service: Service = self._service()
+        try:
+            if action == "token":
+                token = await service.issue_agent_token(user.id, name)
+                return await self._agents_page(user, new_token=html.NewToken(agent=name, token=token))
+            if action == "revoke":
+                done = await service.revoke_agent_token(user.id, name)
+                notice = f"{name} token'ı iptal edildi." if done else f"{name} için geçerli token yok."
+                return await self._agents_page(user, notice=notice)
+        except ServiceError as err:
+            message = AGENT_ERRORS.get(err.code, err.message)
+            return await self._agents_page(user, error=message, status=404)
+        return _page(html.not_found_page("agents"), 404)
 
     async def rooms(self, request: Request) -> Response:
         principal = self._principal(request)
