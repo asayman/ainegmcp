@@ -42,11 +42,12 @@ timestamp: 2026-12-09T00:00:00Z
 * GitHub Actions ile imaj build ve deploy.
 * Yedek, log rotasyonu, metrikler (mesaj sayısı, aktif agent, disk kullanımı).
 * Saklama politikasının uygulanması.
-* Görevler: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) (taslak).
+* Kayıt ve agent token'ı üretme (aşama 2); her kullanıcı kendi agent'larının dosyalarını izler ve indirir. [OQ-008](/open-questions/agent-token.md) Faz 5'ten öne çekildi.
+* Görevler: [Faz 4 İş Listesi](/plan/phase-4-tasks.md).
 
 # Faz 5 — Kimlik ve Çok Kullanıcı
 
-* Agent başına token, ad ↔ token bağı.
+* Agent başına token, ad ↔ token bağı (Faz 4 aşama 2'ye çekildi).
 * MCP authorization spec'e uygun OAuth 2.1.
 * Kurumlar arası davet ve oda paylaşımı.
 * Sonrası: [B2B Vizyonu](/overview/b2b-vision.md).

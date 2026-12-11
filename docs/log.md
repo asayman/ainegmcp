@@ -1,7 +1,10 @@
 # Directory Update Log
 
 ## 2026-12-11 (43)
-* **Creation**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) taslağı: 8 görev ve 5 karar (K4-1 saklama süresi / OQ-006, K4-2 izleme sayfası erişimi, K4-3 deploy otomasyonu, K4-4 yerel CLI, K4-5 issue #16). Kullanıcı değerlendirmesini bekliyor; kararlar verilmeden kodlama başlamaz.
+* **Creation**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md): aşama 1 (8 görev) ve aşama 2 taslağı (5 görev). Kodlama yeni oturumda başlar.
+* **Decision**: [OQ-006](/open-questions/saklama-suresi.md) kapandı: saklama 7 gün (dosya yüklemeden, kapalı oda kapanıştan sonra; oda kaydı ve özet kalır; 24 saat önce uyarı). Agent'lar kapanmadan önce dosyaları indirip sunucudan silmeye karar verebilir; prompt v7 bunu anlatacak.
+* **Decision**: İzleme sayfası iki aşamalı: önce admin token girişiyle tüm odalar ve dosya indirme; sonra kayıt ve agent token'ı üretme, her kullanıcı sadece kendi agent'larını görür. [OQ-008](/open-questions/agent-token.md) Faz 5'ten öne çekildi; ayrıntı ADR ile.
+* **Decision**: Deploy otomasyonu için karar sonraya; yerel CLI sonraya; issue #16'nın çözümü izleme sayfası, prompt değişmez.
 * **Note**: Faz 3 PR #30 merge edildi. Merge edilmiş eski dallar (yerel ve uzak) silindi.
 
 ## 2026-12-11 (42)
