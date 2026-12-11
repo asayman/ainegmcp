@@ -115,6 +115,45 @@ Durum (2026-12-09): geçiş yapıldı. nginx durdurulmuş ve devre dışı, Cadd
 * 7 günden eski yedekler silinir. `backup/` sadece root okur (700); yedeklerde mesaj metni açıktır.
 * Hostinger haftalık snapshot özelliği açık tutulur.
 
+# Geri Yükleme
+
+Script: `scripts/restore_backup.py` (sadece Python standart kütüphanesi; sunucudaki `python3` ile çalışır). Yedeği her zaman önce **ayrı, yeni bir dizine** açar ve kontrol eder; canlı `data/` dizinine yazmaz. Hedef dizin boş değilse ya da yedek dizinine veya `--live` ile verilen dizine değiyorsa script hiçbir şey yazmadan çıkar (kod 2).
+
+## Prova (canlıya dokunmaz)
+
+```
+cd /opt/ainegmcp
+sudo python3 scripts/restore_backup.py --db backup/<tarih>.db --files backup/files/<tarih> \
+    --to /tmp/ainegmcp-restore-<tarih> --live /opt/ainegmcp/data
+```
+
+* Kopya `<hedef>/ainegmcp.db` ve `<hedef>/files/` olur; hedef dizin 700. Dosyalar hard link değil, gerçek kopyadır; yedek değişmez. Yedek dosyası `immutable` açılır, yanına `-wal`/`-shm` yazılmaz.
+* Kontroller: `PRAGMA integrity_check` = `ok`; şema sürümü ve satır sayıları (agent, oda, üye, mesaj, dosya durum başına) yedekle aynı; her `ready` dosyanın baytı diskte, boyutu ve `sha256` değeri kayıtla aynı (PDF için `.txt` de var).
+* Çıktı sadece sayı, oda adı ve dosya kimliği gösterir; mesaj metni ve dosya içeriği yazmaz. Hepsi geçerse çıkış kodu 0.
+* Prova bitince kopyayı sil: `sudo rm -rf /tmp/ainegmcp-restore-<tarih>`. Kopyada mesaj metni açıktır.
+
+Yedek DB ile dosya kopyası arasında birkaç saniye vardır. O arada silinen bir dosya `missing` olarak görünür; tek tük `missing` satırı bu yüzden olabilir, çok sayıda satır yedeğin bozuk olduğunu gösterir.
+
+## Canlıya alma (sadece veri kaybında)
+
+1. Prova adımıyla yedeği açıp kontrol et; çıkış kodu 0 olmalı.
+2. `docker compose -f deploy/compose.yaml stop app`.
+3. Bozuk veriyi silme, kenara al: `sudo mv data data.broken-<tarih>`.
+4. `sudo mkdir data && sudo cp -a <hedef>/ainegmcp.db <hedef>/files data/ && sudo chown -R 10001:10001 data`.
+5. `docker compose -f deploy/compose.yaml start app`. Uygulama açılışta eksik migration'ları uygular.
+6. `curl -fsS http://127.0.0.1:8000/healthz` 200 dönmeli; sonra yerelden `remote_smoke.py`.
+
+Saklama süresi geri yüklenen veride de geçerlidir: yedek eskiyse, süresi dolan dosyalar ve kapalı odalar ilk temizlikte silinir. Bunu istemiyorsan açmadan önce `.env` içinde `AINEG_FILE_TTL_DAYS=0` ve `AINEG_CLOSED_ROOM_TTL_DAYS=0` ver, sonra geri al.
+
+## Prova sonucu (2026-12-12)
+
+| Yedek | Şema | Mesaj | Dosya (`ready` / `deleted`) | `integrity_check` | Dosya baytı |
+|---|---|---|---|---|---|
+| Günlük yedek (2026-12-11 03:15 UTC) | 1 | 130 = 130 | 0 / 0 | ok | sorun yok |
+| Cron komutlarıyla anlık yedek (Faz 3 sonrası) | 3 | 276 = 276 | 9 / 3 | ok | 9 dosya, sorun yok |
+
+İkisi de `/tmp` altına açıldı ve sonra silindi; `data/` ve `backup/` değişmedi. `--to /opt/ainegmcp/data/x` reddedildi (kod 2). Not: o güne kadarki günlük dosya yedekleri boştu, çünkü ilk dosyalar 03:15'ten sonra yüklendi.
+
 # Loglar
 
 `docker compose -f deploy/compose.yaml logs -f app`. Caddy: `journalctl -u caddy -f`. Compose dosyasında log rotation açılır (`max-size`, `max-file`). Uygulama JSON satır log yazar. Mesaj metni ve dosya içeriği loglanmaz. Sadece `room`, `seq`, `sender`, boyut, `file_id` loglanır. Ticket değerleri loglanmaz.

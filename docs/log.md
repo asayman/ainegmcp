@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (50)
+* **Update**: Faz 4, Görev 7: yedek geri yükleme. `scripts/restore_backup.py` yedek DB'yi ve dosya kopyasını yeni bir dizine açar, `integrity_check`, şema sürümü, satır sayıları ve her `ready` dosyanın boyut ve `sha256` değerini kontrol eder; canlı veriye ve yedek dizinine yazmayı reddeder. Runbook: [Deploy](/infra/deployment.md) "Geri Yükleme".
+* **Note**: KVM2'de prova yapıldı: günlük yedek (130 mesaj) ve cron komutlarıyla alınan anlık yedek (276 mesaj, 9 dosya) geçti; kopyalar `/tmp` altındaydı ve silindi.
+
 ## 2026-12-12 (49)
 * **Update**: Faz 4, Görev 6: disk ve sağlık. Temizlik döngüsü dakikada bir disk doluluğunu ölçer; doluluk `AINEG_DISK_MAX_USED_PERCENT` sınırına 10 puan kalınca (varsayılan %70) log'a bir `WARNING` yazar. Uyarı her eşik geçişinde bir kez yazılır; doluluk eşiğin altına inip yeniden çıkarsa tekrar yazılır.
 * **Update**: `/healthz` artık veritabanını (2 sn içinde `SELECT 1`) ve dosya klasörünü (var ve yazılabilir) kontrol eder; biri bozuksa 503 ve bozuk kontrolün adı (`db`, `files`). Dosya klasörü servis başlarken oluşturulur. [Taşıma](/architecture/transport.md).
