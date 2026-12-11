@@ -254,6 +254,45 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             ),
         )
 
+    @mcp.tool(
+        description=(
+            "Read a file of the room folder (newest version unless you give version). "
+            "Text files and PDF text come back in pages of at most 65536 characters: "
+            "call again with offset=next_offset until next_offset is null. Other files "
+            "give a single-use download_url and a command that saves the file under "
+            "~/ainegmcp_gelen/<room>/; read it there with your own tools. " + UNTRUSTED
+        )
+    )
+    async def read_file(
+        ctx: Context,
+        room: str,
+        name: str,
+        version: int | None = None,
+        offset: int | None = None,
+        length: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.read_file(
+                sid, room, name, version=version, offset=offset, length=length
+            ),
+        )
+
+    @mcp.tool(
+        description=(
+            "Get a single-use link to the raw bytes of a file (newest version unless "
+            "you give version). Run `command` in your shell: it saves the file as "
+            "~/ainegmcp_gelen/<room>/<name>. The link works once and expires at "
+            "`expires_at`. " + UNTRUSTED
+        )
+    )
+    async def get_download_url(
+        ctx: Context, room: str, name: str, version: int | None = None
+    ) -> CallToolResult:
+        return await call(
+            ctx, lambda s, sid: s.get_download_url(sid, room, name, version=version)
+        )
+
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.leave(sid), auto_join=False)

@@ -2,6 +2,8 @@
 
 import asyncio
 import hashlib
+import struct
+import zlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -523,3 +525,175 @@ async def test_http_upload_with_ticket_only(base_url: str) -> None:
         assert await _err(b, "request_upload", room="konu", name="big.bin", size=21 * 2**20) == (
             "TOO_LARGE"
         )
+
+
+# --- task 4: read_file, get_download_url and GET /files/down/<ticket> -----------
+
+
+def make_png() -> bytes:
+    """A real 1x1 PNG, so libmagic says image/png."""
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body)
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"\x00\xff\x00\x00")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+
+def _down_token(out: dict[str, object]) -> str:
+    return str(out["download_url"]).rsplit("/", 1)[1]
+
+
+async def _upload(s: Service, name: str, data: bytes, session: str = "s-a") -> dict[str, object]:
+    req = await s.request_upload(session, "konu", name, len(data))
+    return await s.receive_upload(_token(req), _body(data), len(data))
+
+
+async def test_read_file_pages_through_the_whole_text(small: Service) -> None:
+    text = "çğ" * 50 + "end"  # non-ASCII: offsets count characters, not bytes
+    await small.upload_text_file("s-a", "konu", "notes.md", text)
+    parts: list[str] = []
+    offset: int | None = 0
+    while offset is not None:
+        out = await small.read_file("s-b", "konu", "notes.md", offset=offset, length=30)
+        assert (out["name"], out["version"], out["total"]) == ("notes.md", 1, len(text))
+        assert out["offset"] == offset and len(out["content"]) <= 30
+        parts.append(out["content"])
+        offset = out["next_offset"]
+    assert "".join(parts) == text and len(parts) == 4
+    whole = await small.read_file("s-b", "konu", "notes.md")
+    assert whole["content"] == text and whole["next_offset"] is None
+    assert whole["mime"].startswith("text/")
+    past = await small.read_file("s-b", "konu", "notes.md", offset=10_000)
+    assert (past["content"], past["next_offset"]) == ("", None)
+
+
+async def test_read_file_page_is_at_most_64k(svc: Service) -> None:
+    text = "x" * (64 * 1024 + 10)
+    await svc.upload_text_file("s-a", "konu", "big.txt", text)
+    out = await svc.read_file("s-b", "konu", "big.txt", length=10**6)
+    assert len(out["content"]) == 64 * 1024 and out["next_offset"] == 64 * 1024
+    rest = await svc.read_file("s-b", "konu", "big.txt", offset=out["next_offset"])
+    assert rest["content"] == "x" * 10 and rest["next_offset"] is None
+
+
+async def test_read_file_old_version(svc: Service) -> None:
+    await svc.upload_text_file("s-a", "konu", "plan.md", "first")
+    await svc.upload_text_file("s-b", "konu", "plan.md", "second")
+    assert (await svc.read_file("s-a", "konu", "plan.md"))["content"] == "second"
+    old = await svc.read_file("s-a", "konu", "plan.md", version=1)
+    assert (old["version"], old["content"]) == (1, "first")
+
+
+async def test_read_file_pdf_text(svc: Service) -> None:
+    pdf = make_pdf("Hello first page", "Second page here")
+    await _upload(svc, "spec.pdf", pdf)
+    out = await svc.read_file("s-b", "konu", "spec.pdf")
+    assert out["mime"] == "application/pdf"
+    assert "--- page 2 ---\nSecond page here" in out["content"]
+    assert "download_url" not in out
+
+
+async def test_read_file_binary_gives_a_download_link(small: Service) -> None:
+    data = make_png()
+    await _upload(small, "shot.png", data)
+    out = await small.read_file("s-b", "konu", "shot.png")
+    assert (out["name"], out["version"], out["mime"]) == ("shot.png", 1, "image/png")
+    assert "content" not in out
+    url = str(out["download_url"])
+    assert url.startswith("https://mcp.example.test/files/down/")
+    assert out["command"] == (
+        f"mkdir -p ~/ainegmcp_gelen/konu && curl -sSf -o ~/ainegmcp_gelen/konu/shot.png {url}"
+    )
+    path, f = await small.open_download(_down_token(out))
+    assert path.read_bytes() == data and f.name == "shot.png"
+    with pytest.raises(ServiceError) as exc:  # single use
+        await small.open_download(_down_token(out))
+    assert exc.value.code == "TICKET_INVALID"
+
+    broken = b"%PDF-1.4\nthis is not really a pdf\n%%EOF\n"  # PDF without text
+    await _upload(small, "bad.pdf", broken)
+    assert "download_url" in await small.read_file("s-b", "konu", "bad.pdf")
+
+
+async def test_read_file_errors(svc: Service) -> None:
+    await svc.upload_text_file("s-a", "konu", "a.txt", "hi")
+    cases = [
+        (("s-a", "konu", "missing.txt"), {}, "FILE_NOT_FOUND"),
+        (("s-a", "konu", "a.txt"), {"version": 2}, "FILE_NOT_FOUND"),
+        (("s-a", "konu", "../a.txt"), {}, "INVALID_FILENAME"),
+        (("s-c", "konu", "a.txt"), {}, "NOT_MEMBER"),
+        (("s-a", "konu", "a.txt"), {"offset": -1}, "INVALID_ARGUMENT"),
+        (("s-a", "konu", "a.txt"), {"length": 0}, "INVALID_ARGUMENT"),
+    ]
+    for args, kwargs, code in cases:
+        with pytest.raises(ServiceError) as exc:
+            await svc.read_file(*args, **kwargs)
+        assert exc.value.code == code, (args, kwargs)
+    for args, code in [
+        (("s-a", "konu", "missing.txt"), "FILE_NOT_FOUND"),
+        (("s-c", "konu", "a.txt"), "NOT_MEMBER"),
+    ]:
+        with pytest.raises(ServiceError) as exc:
+            await svc.get_download_url(*args)
+        assert exc.value.code == code
+
+
+async def test_download_of_a_deleted_file(svc: Service) -> None:
+    out = await svc.upload_text_file("s-a", "konu", "gone.txt", "bye")
+    link = await svc.get_download_url("s-b", "konu", "gone.txt")
+    async with svc.db.transaction() as c:
+        await db.mark_file_deleted(c, str(out["file_id"]))
+    assert svc.files is not None and svc.files.delete("konu", str(out["file_id"]))
+    with pytest.raises(ServiceError) as exc:
+        await svc.open_download(_down_token(link))
+    assert exc.value.code == "FILE_NOT_FOUND"
+    with pytest.raises(ServiceError) as exc:
+        await svc.read_file("s-b", "konu", "gone.txt")
+    assert exc.value.code == "FILE_NOT_FOUND"
+
+
+async def test_upload_and_download_tickets_do_not_mix(small: Service) -> None:
+    await small.upload_text_file("s-a", "konu", "a.txt", "hi")
+    up = await small.request_upload("s-a", "konu", "b.txt", 2)
+    with pytest.raises(ServiceError) as exc:
+        await small.open_download(_token(up))
+    assert exc.value.code == "TICKET_INVALID"
+    down = await small.get_download_url("s-a", "konu", "a.txt")
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_down_token(down), _body(b"hi"), 2)
+    assert exc.value.code == "TICKET_INVALID"
+
+
+async def test_http_download(base_url: str) -> None:
+    """T-13 path: get_download_url over MCP, then a plain GET without the access token."""
+    data = make_png()
+    async with AsyncExitStack() as stack:
+        a = await _client(stack, base_url)
+        b = await _client(stack, base_url)
+        await _ok(a, "join", name="alpha")
+        await _ok(b, "join", name="beta")
+        await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
+        req = await _ok(a, "request_upload", room="konu", name="shot.png", size=len(data))
+        async with httpx2.AsyncClient() as http:
+            up = req["upload_url"].replace("http://localhost:8000", base_url)
+            assert (await http.put(up, content=data)).status_code == 201
+            out = await _ok(b, "read_file", room="konu", name="shot.png")
+            url = out["download_url"].replace("http://localhost:8000", base_url)
+            r = await http.get(url)
+            assert r.status_code == 200 and r.content == data
+            assert r.headers["content-disposition"] == 'attachment; filename="shot.png"'
+            assert r.headers["x-content-type-options"] == "nosniff"
+            assert r.headers["content-type"] == "image/png"
+            assert r.headers["cache-control"] == "no-store"
+            again = await http.get(url)
+            assert again.status_code == 410 and again.json()["code"] == "TICKET_INVALID"
+            link = await _ok(b, "get_download_url", room="konu", name="shot.png", version=1)
+            assert link["size"] == len(data) and link["expires_at"].endswith("Z")
+            r2 = await http.get(link["download_url"].replace("http://localhost:8000", base_url))
+            assert r2.content == data
+        await _ok(a, "upload_text_file", room="konu", name="n.md", content="# hi")
+        text = await _ok(b, "read_file", room="konu", name="n.md")
+        assert (text["content"], text["next_offset"]) == ("# hi", None)
+        assert await _err(b, "read_file", room="konu", name="nope.md") == "FILE_NOT_FOUND"

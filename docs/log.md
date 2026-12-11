@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-11 (35)
+* **Update**: Faz 3, Görev 4: `read_file` ve `get_download_url` tool'ları, `GET /files/down/{ticket}`. Metin dosyası ve PDF metni sayfalı döner: `offset` ve `length` karakter sayar, sayfa en fazla 65536 karakter, `next_offset` metin bitince `null`. Diğer ikili dosyalar (ve metni çıkmayan PDF) tek kullanımlık indirme linki alır. İndirme `Content-Disposition: attachment`, `nosniff` ve `no-store` gönderir. Kapalı odanın dosyaları da okunur. [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md).
+* **Decision**: İndirme `command` satırı `curl -sSf -o ...` oldu (`-sf` yerine). Yüklemedeki `--fail-with-body` burada kullanılmaz: hata gövdesi indirilen dosyanın yerine yazılırdı. [Dosya Paylaşımı](/architecture/file-sharing.md).
+* **Update**: Access log'da `/files/up/` ve `/files/down/` yollarındaki ticket `***` ile maskelenir (uvicorn log ayarına filtre). [Transport](/architecture/transport.md).
+
 ## 2026-12-11 (34)
 * **Update**: Faz 3, Görev 3: `request_upload` tool'u ve `PUT /files/up/{ticket}`. Ticket tek kullanımlık, 10 dk; veritabanında sadece SHA-256'sı durur. Gövde bildirilen boyutla tam aynı olmalı (`SIZE_MISMATCH`). MIME içerikten, PDF metni `pypdf` ile çıkarılır ve oda klasöründe `<file_id>.txt` olarak saklanır. Hata olursa `pending` kayıt silinir, sürüm numarası boşa gitmez. Migration `0003`: `transfer_tickets.reply_to`.
 * **Decision**: `/files/up/` ve `/files/down/` access token istemez; yetki ticket'tır. [Transport](/architecture/transport.md).

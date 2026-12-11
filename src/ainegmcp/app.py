@@ -16,17 +16,22 @@ token gets 401 before any MCP handling (docs/architecture/transport.md).
 `/transcript/` paths take the admin token instead; the access token gets 403.
 Without `AINEG_ADMIN_TOKEN` the transcript route is not mounted (404).
 
-File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`.
-The single-use ticket in the path is the credential, so `/files/` paths need
-no access token: an agent's shell `curl` does not have it.
+File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
+`GET /files/down/{ticket}` sends a file to the shell `curl` of `read_file` or
+`get_download_url`. The single-use ticket in the path is the credential, so
+`/files/` paths need no access token: an agent's shell `curl` does not have it.
+`TicketMask` keeps those tickets out of the access log.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import hmac
 import json
+import logging
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import urlsplit
@@ -37,7 +42,7 @@ from mcp_types import UNSUPPORTED_PROTOCOL_VERSION
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ainegmcp import transcript
@@ -56,6 +61,38 @@ AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
 TICKET_PREFIXES = ("/files/up/", "/files/down/")  # the ticket is the credential
 ADMIN_PREFIX = "/transcript/"
+
+
+_TICKET_PATH_RE = re.compile(r"^(/files/(?:up|down)/)[^/?#]+")
+
+
+def mask_ticket(path: str) -> str:
+    """`/files/up/<ticket>` and `/files/down/<ticket>` with the ticket as `***`."""
+    return _TICKET_PATH_RE.sub(r"\1***", path)
+
+
+class TicketMask(logging.Filter):
+    """Access log filter: a ticket in a request path is a credential.
+
+    uvicorn's access record carries the path as the third argument
+    (client, method, path, http version, status).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = (*args[:2], mask_ticket(args[2]), *args[3:])
+        return True
+
+
+def log_config() -> dict[str, Any]:
+    """uvicorn's default logging, with `TicketMask` on the access handler."""
+    from uvicorn.config import LOGGING_CONFIG
+
+    config = copy.deepcopy(LOGGING_CONFIG)
+    config.setdefault("filters", {})["ticket_mask"] = {"()": TicketMask}
+    config["handlers"]["access"]["filters"] = ["ticket_mask"]
+    return config
 
 
 class BearerAuth:
@@ -251,7 +288,12 @@ def _transcript_route(runtime: Runtime) -> Any:
     return transcript_view
 
 
-FILE_ERROR_STATUS = {"TICKET_INVALID": 410, "SIZE_MISMATCH": 400, "ROOM_CLOSED": 409}
+FILE_ERROR_STATUS = {
+    "TICKET_INVALID": 410,
+    "SIZE_MISMATCH": 400,
+    "ROOM_CLOSED": 409,
+    "FILE_NOT_FOUND": 404,
+}
 
 
 def _upload_route(runtime: Runtime) -> Any:
@@ -274,6 +316,25 @@ def _upload_route(runtime: Runtime) -> Any:
 
 
 NO_STORE = {"Cache-Control": "no-store"}
+DOWNLOAD_HEADERS = {**NO_STORE, "X-Content-Type-Options": "nosniff"}
+
+
+def _download_route(runtime: Runtime) -> Any:
+    async def download(request: Request) -> Response:
+        try:
+            path, f = await runtime.get_service().open_download(request.path_params["ticket"])
+        except ServiceError as err:
+            status = FILE_ERROR_STATUS.get(err.code, 400)
+            return JSONResponse(err.to_dict(), status_code=status, headers=NO_STORE)
+        return FileResponse(
+            path,
+            media_type=f.mime or "application/octet-stream",
+            filename=f.name,
+            content_disposition_type="attachment",
+            headers=DOWNLOAD_HEADERS,
+        )
+
+    return download
 
 
 def create_app(settings: Settings) -> Starlette:
@@ -281,6 +342,7 @@ def create_app(settings: Settings) -> Starlette:
     mcp = build_mcp(runtime.get_service, lifespan=runtime.lifespan)
     mcp.custom_route("/healthz", methods=["GET"])(healthz)
     mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
+    mcp.custom_route("/files/down/{ticket}", methods=["GET"])(_download_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))

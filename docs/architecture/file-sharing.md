@@ -58,8 +58,10 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell kom
 İndirmeler sabit bir yerel klasöre gider. `read_file` ve `get_download_url` çıktısındaki `command` şu biçimdedir:
 
 ```
-mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <download_url>
+mkdir -p ~/ainegmcp_gelen/<oda> && curl -sSf -o ~/ainegmcp_gelen/<oda>/<ad> <download_url>
 ```
+
+`-f` hata durumunda gövdeyi dosyaya yazmaz; `-S` hatayı shell'de gösterir. İndirme linki tek kullanımlıktır ve 10 dk geçerlidir.
 
 # Sürümleme
 

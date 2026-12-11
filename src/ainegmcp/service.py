@@ -62,6 +62,8 @@ MAX_SUMMARY_BYTES = 8 * 1024
 MAX_ABOUT_CHARS = 280
 MAX_NOTE_CHARS = 280
 MAX_INLINE_FILE_BYTES = 256 * 1024
+MAX_READ_CHARS = 64 * 1024  # one read_file page
+DOWNLOAD_DIR = "ainegmcp_gelen"  # local folder in the download command, under ~
 MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
 MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
@@ -956,6 +958,102 @@ class Service:
             "seq": msg.seq,
             "pdf_text": text is not None,
         }
+
+    async def _readable_file(
+        self, c: Conn, session_id: str, room: str, name: str, version: int | None
+    ) -> tuple[str, db.FileRecord]:
+        """A ready file of a room the caller is in. Returns (agent, file)."""
+        agent = await self._current(c, session_id)
+        await self._member_room(c, room, agent.name)
+        check_filename(name)
+        f = await db.find_file(c, room, name, version)
+        if f is None:
+            which = f"version {version} of {name!r}" if version is not None else repr(name)
+            raise ServiceError("FILE_NOT_FOUND", f"No file {which} in {room!r}.")
+        return agent.name, f
+
+    async def _download_link(self, c: Conn, agent: str, f: db.FileRecord) -> dict[str, Any]:
+        """A single-use download ticket and the shell line that saves the file."""
+        token = secrets.token_urlsafe(32)
+        expires_at = db.stamp(datetime.now(UTC) + timedelta(seconds=self.limits.ticket_ttl_s))
+        await db.create_ticket(
+            c, _token_hash(token), kind="download", file_id=f.id, agent=agent,
+            expires_at=expires_at,
+        )
+        url = f"{self.public_url}/files/down/{token}"
+        folder = f"~/{DOWNLOAD_DIR}/{f.room}"
+        return {
+            "download_url": url,
+            "expires_at": expires_at,
+            "command": f"mkdir -p {folder} && curl -sSf -o {folder}/{f.name} {url}",
+        }
+
+    async def read_file(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        *,
+        version: int | None = None,
+        offset: int | None = None,
+        length: int | None = None,
+    ) -> dict[str, Any]:
+        """Text of a file, in pages of at most 64 K characters (file-sharing.md).
+
+        Text files are read as UTF-8, PDFs through the text extracted on
+        upload. Any other file (or a PDF without text) gives a download link.
+        """
+        start = 0 if offset is None else int(offset)
+        if start < 0:
+            raise ServiceError("INVALID_ARGUMENT", "offset must be 0 or more.")
+        if length is not None and length < 1:
+            raise ServiceError("INVALID_ARGUMENT", "length must be 1 or more.")
+        size = _clamp(length, MAX_READ_CHARS, 1, MAX_READ_CHARS)
+        store = self._store()
+        async with self.db.transaction() as c:
+            agent, f = await self._readable_file(c, session_id, room, name, version)
+            mime = f.mime or "application/octet-stream"
+            head = {"name": f.name, "version": f.version, "mime": mime}
+            if not is_text_mime(mime) and f.text_cache is None:
+                return head | await self._download_link(c, agent, f)
+        try:
+            if f.text_cache is not None:
+                text = await asyncio.to_thread(store.read_text, f.room, f.id)
+            else:
+                data = await asyncio.to_thread(store.read, f.room, f.id)
+                text = data.decode("utf-8", errors="replace")
+        except FileNotFoundError:  # deleted between the lookup and the read
+            raise ServiceError("FILE_NOT_FOUND", f"No file {name!r} in {room!r}.") from None
+        end = min(start + size, len(text))
+        return head | {
+            "content": text[start:end],
+            "offset": start,
+            "next_offset": end if end < len(text) else None,
+            "total": len(text),
+        }
+
+    async def get_download_url(
+        self, session_id: str, room: str, name: str, *, version: int | None = None
+    ) -> dict[str, Any]:
+        """A single-use link to the raw bytes of any file."""
+        self._store()
+        async with self.db.transaction() as c:
+            agent, f = await self._readable_file(c, session_id, room, name, version)
+            link = await self._download_link(c, agent, f)
+        return {"name": f.name, "version": f.version, "size": f.size} | link
+
+    async def open_download(self, token: str) -> tuple[Path, db.FileRecord]:
+        """Use a download ticket. Returns the path on disk and the file record."""
+        store = self._store()
+        async with self.db.transaction() as c:
+            ticket = await db.use_ticket(c, _token_hash(token), "download")
+            f = await db.get_file(c, ticket.file_id) if ticket else None
+        if ticket is None or f is None:
+            raise ServiceError("TICKET_INVALID", "The download link is unknown, used or expired.")
+        path = store.path(f.room, f.id)
+        if f.status != "ready" or not path.is_file():
+            raise ServiceError("FILE_NOT_FOUND", f"{f.name!r} version {f.version} was deleted.")
+        return path, f
 
     async def wait_for_messages(
         self,

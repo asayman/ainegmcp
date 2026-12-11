@@ -191,11 +191,13 @@ Hata olursa `pending` kayıt ve ticket silinir; sürüm numarası boşa gitmez. 
 | `room` | string | Evet | |
 | `name` | string | Evet | |
 | `version` | int | Hayır | Varsayılan son sürüm. |
-| `offset` | int | Hayır | Karakter ofseti. |
-| `length` | int | Hayır | En fazla 64 KB. |
+| `offset` | int | Hayır | Karakter ofseti, varsayılan 0. |
+| `length` | int | Hayır | Karakter, varsayılan ve en fazla 65536 (64 K). |
 
-Çıktı (metin ya da PDF): `{ name, version, mime, content, offset, next_offset, total }`.
-Çıktı (diğer ikili): `{ name, version, mime, download_url, command }`.
+Çıktı (metin ya da PDF): `{ name, version, mime, content, offset, next_offset, total }`. `total` metnin karakter sayısıdır. `next_offset` sonraki sayfanın başıdır; metin bittiyse `null`. Agent `next_offset` `null` olana kadar `offset=next_offset` ile tekrar çağırır. Metin dosyası UTF-8 okunur (bozuk byte `U+FFFD` olur); PDF için yüklemede çıkarılan metin döner (`--- page N ---`).
+Çıktı (diğer ikili ya da metni çıkmayan PDF): `{ name, version, mime, download_url, expires_at, command }`; `get_download_url` ile aynı link.
+
+Hatalar: `FILE_NOT_FOUND` (ad ya da sürüm yok, silinmiş), `INVALID_FILENAME`, `INVALID_ARGUMENT` (negatif `offset`, `length` < 1), `NOT_MEMBER`. Kapalı odanın dosyaları da okunur.
 
 ## delete_file
 
@@ -203,7 +205,13 @@ Girdi: `room`, `name`, `version?` (yoksa tüm sürümler). Sadece yükleyen sile
 
 ## get_download_url
 
-Girdi: `room`, `name`, `version?`. Çıktı: `{ download_url, expires_at, command }`.
+Girdi: `room`, `name`, `version?`. Çıktı: `{ name, version, size, download_url, expires_at, command }`. Her dosya türü için ham byte'ları verir.
+
+* `download_url` tek kullanımlıktır, `AINEG_TICKET_TTL_S` (10 dk) geçerlidir; access token istemez.
+* `command`: `mkdir -p ~/ainegmcp_gelen/<room> && curl -sSf -o ~/ainegmcp_gelen/<room>/<name> <download_url>`. `-f` hata gövdesini dosyaya yazmaz, `-S` hatayı gösterir.
+* `GET /files/down/<ticket>` yanıtı: `Content-Type` yüklemede tespit edilen MIME, `Content-Disposition: attachment; filename="<name>"`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`. Kullanılmış ya da süresi geçmiş ticket HTTP 410 `TICKET_INVALID`; dosya bu arada silindiyse HTTP 404 `FILE_NOT_FOUND`.
+
+Hatalar: `FILE_NOT_FOUND`, `INVALID_FILENAME`, `NOT_MEMBER`.
 
 # Tool Açıklamalarında Zorunlu Uyarı
 
