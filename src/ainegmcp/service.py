@@ -19,14 +19,17 @@ nobody touches still closes.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import re
+import secrets
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from ulid import ULID
@@ -35,7 +38,15 @@ from ainegmcp import db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
 from ainegmcp.errors import ServiceError
-from ainegmcp.files import FileStore, check_filename, detect_mime, is_text_mime, sha256_hex
+from ainegmcp.files import (
+    FileStore,
+    check_filename,
+    detect_mime,
+    detect_mime_file,
+    is_text_mime,
+    pdf_text,
+    sha256_hex,
+)
 from ainegmcp.hub import Hub
 from ainegmcp.protocol import INTENTS, ProtocolSettings
 
@@ -75,6 +86,8 @@ class Limits:
     default_max_turns: int = 50
     rate_per_min: int = 20
     wait_max_s: int = 60
+    max_file_bytes: int = 20 * 1024 * 1024
+    ticket_ttl_s: int = 600
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -83,6 +96,8 @@ class Limits:
             default_max_turns=settings.default_max_turns,
             rate_per_min=settings.rate_per_min,
             wait_max_s=settings.wait_max_s,
+            max_file_bytes=settings.max_file_mb * 1024 * 1024,
+            ticket_ttl_s=settings.ticket_ttl_s,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -128,6 +143,18 @@ def _clamp(value: int | None, default: int, low: int, high: int) -> int:
     if value is None:
         return default
     return max(low, min(high, int(value)))
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _size_mismatch(expected: int, got: int) -> ServiceError:
+    return ServiceError(
+        "SIZE_MISMATCH",
+        f"The body has {got} bytes or more, request_upload said {expected}.",
+        expected=expected,
+    )
 
 
 def _file_ref(f: db.FileRecord | None) -> dict[str, Any] | None:
@@ -179,10 +206,12 @@ class Service:
         *,
         clock: Callable[[], float] = time.monotonic,
         files: FileStore | None = None,
+        public_url: str = "http://localhost:8000",
     ) -> None:
         self.db = database
         self.hub = hub
         self.files = files
+        self.public_url = public_url.rstrip("/")
         self.limits = limits or Limits()
         self._rate = RateLimiter(self.limits.rate_per_min, clock)
         self._waiting: Counter[str] = Counter()
@@ -723,8 +752,6 @@ class Service:
                 "content is over 256 KB. Use request_upload for larger files.",
                 limit=MAX_INLINE_FILE_BYTES,
             )
-        if note is not None and len(note) > MAX_NOTE_CHARS:
-            raise ServiceError("INVALID_ARGUMENT", f"note is longer than {MAX_NOTE_CHARS}.")
         mime = detect_mime(data)
         if not is_text_mime(mime):
             mime = "text/plain"
@@ -735,22 +762,8 @@ class Service:
         written = False
         try:
             async with self.db.transaction() as c:
-                agent = await self._current(c, session_id)
-                found = await self._member_room(c, room, agent.name)
-                if found.status != "open":
-                    raise ServiceError(
-                        "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
-                    )
-                if reply_to is not None and await db.get_message(c, room, reply_to) is None:
-                    raise ServiceError(
-                        "INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}."
-                    )
-                retry = self._rate.retry_after(agent.name)
-                if retry is not None:
-                    raise ServiceError(
-                        "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
-                    )
-                f = await db.create_file(c, file_id, room, name, uploader=agent.name, note=note)
+                uploader = await self._file_target(c, session_id, room, note, reply_to)
+                f = await db.create_file(c, file_id, room, name, uploader=uploader, note=note)
                 await asyncio.to_thread(store.write, room, file_id, data)
                 written = True
                 f = await db.mark_file_ready(
@@ -759,7 +772,7 @@ class Service:
                 msg = await db.append_message(
                     c,
                     room,
-                    sender=agent.name,
+                    sender=uploader,
                     kind="file",
                     text=note or "",
                     file_id=file_id,
@@ -770,7 +783,7 @@ class Service:
                 store.delete(room, file_id)
             raise
 
-        self._rate.record(agent.name)
+        self._rate.record(uploader)
         await self.hub.notify(room)
         return {
             "file_id": f.id,
@@ -778,6 +791,170 @@ class Service:
             "version": f.version,
             "size": f.size,
             "seq": msg.seq,
+        }
+
+    async def _file_target(
+        self,
+        c: Conn,
+        session_id: str,
+        room: str,
+        note: str | None,
+        reply_to: int | None,
+    ) -> str:
+        """Checks shared by both upload paths. Returns the uploader's name."""
+        if note is not None and len(note) > MAX_NOTE_CHARS:
+            raise ServiceError("INVALID_ARGUMENT", f"note is longer than {MAX_NOTE_CHARS}.")
+        agent = await self._current(c, session_id)
+        found = await self._member_room(c, room, agent.name)
+        if found.status != "open":
+            raise ServiceError(
+                "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+            )
+        if reply_to is not None and await db.get_message(c, room, reply_to) is None:
+            raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
+        retry = self._rate.retry_after(agent.name)
+        if retry is not None:
+            raise ServiceError(
+                "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
+            )
+        return agent.name
+
+    async def request_upload(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        size: int,
+        *,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> dict[str, Any]:
+        """Open a pending file and a single-use upload ticket (ADR-006).
+
+        The agent sends the bytes with `curl -T` to `upload_url`; the ticket
+        is the only credential that route takes.
+        """
+        check_filename(name)
+        limit = self.limits.max_file_bytes
+        if size < 0:
+            raise ServiceError("INVALID_ARGUMENT", "size must be 0 or more bytes.")
+        if size > limit:
+            raise ServiceError(
+                "TOO_LARGE", f"size is over {limit // (1024 * 1024)} MB.", limit=limit
+            )
+        self._store()
+        await self._settle(session_id, room)
+        token = secrets.token_urlsafe(32)
+        expires_at = db.stamp(datetime.now(UTC) + timedelta(seconds=self.limits.ticket_ttl_s))
+        async with self.db.transaction() as c:
+            uploader = await self._file_target(c, session_id, room, note, reply_to)
+            f = await db.create_file(c, str(ULID()), room, name, uploader=uploader, note=note)
+            await db.create_ticket(
+                c,
+                _token_hash(token),
+                kind="upload",
+                file_id=f.id,
+                agent=uploader,
+                expires_at=expires_at,
+                max_size=size,
+                reply_to=reply_to,
+            )
+        self._rate.record(uploader)
+        url = f"{self.public_url}/files/up/{token}"
+        return {
+            "file_id": f.id,
+            "name": f.name,
+            "version": f.version,
+            "upload_url": url,
+            "expires_at": expires_at,
+            "command": f"curl -sS --fail-with-body -T <local_path> {url}",
+        }
+
+    async def receive_upload(
+        self, token: str, body: AsyncIterable[bytes], content_length: int | None = None
+    ) -> dict[str, Any]:
+        """Take the bytes for an upload ticket, then post the file message.
+
+        The ticket is used up on the first request, whatever the outcome. On
+        any error the pending file is removed, so its version is free again.
+        """
+        store = self._store()
+        async with self.db.transaction() as c:
+            ticket = await db.use_ticket(c, _token_hash(token), "upload")
+            f = await db.get_file(c, ticket.file_id) if ticket else None
+        if ticket is None or f is None or f.status != "pending":
+            raise ServiceError("TICKET_INVALID", "The upload link is unknown, used or expired.")
+        expected = ticket.max_size or 0
+
+        tmp: Path | None = None
+        final: Path | None = None
+        try:
+            if content_length is not None and content_length != expected:
+                raise _size_mismatch(expected, content_length)
+            tmp = store.new_temp(f.room)
+            hasher = hashlib.sha256()
+            total = 0
+            with tmp.open("wb") as out:
+                async for chunk in body:
+                    total += len(chunk)
+                    if total > expected:
+                        raise _size_mismatch(expected, total)
+                    hasher.update(chunk)
+                    out.write(chunk)
+            if total != expected:
+                raise _size_mismatch(expected, total)
+            mime = await asyncio.to_thread(detect_mime_file, tmp)
+            text = await asyncio.to_thread(pdf_text, tmp) if mime == "application/pdf" else None
+            text_name = (
+                await asyncio.to_thread(store.write_text, f.room, f.id, text)
+                if text is not None
+                else None
+            )
+
+            async with self.db.transaction() as c:
+                room = await db.get_room(c, f.room)
+                assert room is not None
+                if room.status != "open":
+                    raise ServiceError(
+                        "ROOM_CLOSED", "The room closed before the upload finished.",
+                        closed_reason=room.closed_reason,
+                    )
+                final = store.commit(tmp, f.room, f.id)
+                tmp = None
+                f = await db.mark_file_ready(
+                    c, f.id, size=total, sha256=hasher.hexdigest(), mime=mime,
+                    text_cache=text_name,
+                )
+                msg = await db.append_message(
+                    c,
+                    f.room,
+                    sender=f.uploader,
+                    kind="file",
+                    text=f.note or "",
+                    file_id=f.id,
+                    reply_to=ticket.reply_to,
+                )
+        except BaseException:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+            if final is not None:
+                final.unlink(missing_ok=True)
+            store.text_path(f.room, f.id).unlink(missing_ok=True)
+            async with self.db.transaction() as c:
+                await db.discard_pending_file(c, f.id)
+            raise
+
+        await self.hub.notify(f.room)
+        return {
+            "file_id": f.id,
+            "room": f.room,
+            "name": f.name,
+            "version": f.version,
+            "size": f.size,
+            "mime": f.mime,
+            "sha256": f.sha256,
+            "seq": msg.seq,
+            "pdf_text": text is not None,
         }
 
     async def wait_for_messages(

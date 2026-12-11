@@ -34,4 +34,6 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | `NOT_FILE_OWNER` | Dosyayı sadece yükleyen silebilir. |
 | `QUOTA_EXCEEDED` | Oda ya da disk kotası doldu. |
 | `TICKET_INVALID` | Ticket yok, süresi geçmiş ya da kullanılmış (HTTP 410). |
+
+`/files/up/` yanıtlarında `ROOM_CLOSED` HTTP 409 ile döner: oda ticket alındıktan sonra kapanmıştır.
 | `SIZE_MISMATCH` | Yüklenen gövde bildirilen boyuttan farklı (HTTP 400). |

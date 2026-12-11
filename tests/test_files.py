@@ -1,10 +1,12 @@
 """Phase 3, task 1: file name rule, room folders on disk, list_files."""
 
 import asyncio
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from pathlib import Path
 
+import httpx2
 import pytest
 from mcp_helpers import client as _client
 from mcp_helpers import err as _err
@@ -296,4 +298,228 @@ async def test_mcp_upload_text_file(base_url: str) -> None:
         assert got["messages"][-1]["file"] == {"name": "notes.md", "version": 1, "size": 2}
         assert await _err(b, "upload_text_file", room="konu", name="../x", content="x") == (
             "INVALID_FILENAME"
+        )
+
+
+# --- task 3: request_upload and PUT /files/up/<ticket> --------------------------
+
+
+def make_pdf(*pages: str) -> bytes:
+    """A minimal PDF with one line of Helvetica text per page."""
+    objs: list[bytes] = []
+    kids = " ".join(f"{3 + 2 * i} 0 R" for i in range(len(pages)))
+    objs.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    objs.append(f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode())
+    font = 3 + 2 * len(pages)
+    for i, text in enumerate(pages):
+        stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+        objs.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
+            f"/Resources << /Font << /F1 {font} 0 R >> >> >>".encode()
+        )
+        objs.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream))
+    objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for n, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objs) + 1, xref,
+    )
+    return bytes(out)
+
+
+async def _body(*chunks: bytes) -> AsyncIterator[bytes]:
+    for chunk in chunks:
+        yield chunk
+
+
+def _token(out: dict[str, object]) -> str:
+    return str(out["upload_url"]).rsplit("/", 1)[1]
+
+
+@pytest.fixture
+async def small(tmp_path: Path) -> AsyncIterator[Service]:
+    """Like `svc`, with a 1000-byte file limit and a public URL."""
+    d = await Database.open(tmp_path / "test.db")
+    s = Service(
+        d, Hub(), Limits(rate_per_min=100, max_file_bytes=1000),
+        files=FileStore(tmp_path / "files"), public_url="https://mcp.example.test/",
+    )
+    await s.start()
+    await s.join("s-a", "alpha")
+    await s.join("s-b", "beta")
+    await s.join("s-c", "gamma")
+    await s.create_room("s-a", "konu", members=["beta"], topic="design")
+    yield s
+    await d.close()
+
+
+async def test_request_upload_gives_a_link(small: Service) -> None:
+    out = await small.request_upload("s-b", "konu", "spec.bin", 10, note="spec")
+    assert str(out["upload_url"]).startswith("https://mcp.example.test/files/up/")
+    assert len(_token(out)) >= 40
+    assert out["command"] == f"curl -sS --fail-with-body -T <local_path> {out['upload_url']}"
+    assert (out["name"], out["version"]) == ("spec.bin", 1)
+    assert str(out["expires_at"]).endswith("Z")
+    assert await small.list_files("s-a", "konu") == []  # pending files are not listed
+    async with small.db.read() as c:
+        rows = list(await c.execute_fetchall("SELECT token_hash FROM transfer_tickets"))
+    assert rows[0][0] != _token(out)  # only the hash is stored
+
+
+async def test_request_upload_checks(small: Service) -> None:
+    assert (await small.request_upload("s-a", "konu", "max.bin", 1000))["version"] == 1
+    cases = [
+        (("s-a", "konu", "big.bin", 1001), {}, "TOO_LARGE"),
+        (("s-a", "konu", "neg.bin", -1), {}, "INVALID_ARGUMENT"),
+        (("s-a", "konu", "../x", 1), {}, "INVALID_FILENAME"),
+        (("s-c", "konu", "x.bin", 1), {}, "NOT_MEMBER"),
+        (("s-a", "konu", "x.bin", 1), {"reply_to": 99}, "INVALID_ARGUMENT"),
+        (("s-a", "konu", "x.bin", 1), {"note": "n" * 281}, "INVALID_ARGUMENT"),
+    ]
+    for args, kwargs, code in cases:
+        with pytest.raises(ServiceError) as exc:
+            await small.request_upload(*args, **kwargs)
+        assert exc.value.code == code, args
+    await small.close_room("s-a", "konu")
+    with pytest.raises(ServiceError) as exc:
+        await small.request_upload("s-a", "konu", "x.bin", 1)
+    assert exc.value.code == "ROOM_CLOSED"
+
+
+async def test_upload_body_posts_file_message(small: Service, tmp_path: Path) -> None:
+    await small.send_message("s-a", room="konu", text="send the data please")  # seq 2
+    await small.wait_for_messages("s-b", room="konu", timeout_s=0)
+    data = b"\x00\x01binary\xff" * 10
+    req = await small.request_upload("s-b", "konu", "data.bin", len(data), reply_to=2)
+
+    waiter = asyncio.create_task(small.wait_for_messages("s-a", room="konu", timeout_s=5))
+    await asyncio.sleep(0.2)
+    out = await small.receive_upload(_token(req), _body(data[:7], data[7:]), len(data))
+    assert (out["name"], out["version"], out["size"]) == ("data.bin", 1, len(data))
+    assert out["sha256"] == hashlib.sha256(data).hexdigest()
+    assert out["pdf_text"] is False
+    assert (tmp_path / "files" / "konu" / str(out["file_id"])).read_bytes() == data
+
+    got = await asyncio.wait_for(waiter, 5)
+    msg = got["messages"][-1]
+    assert (msg["kind"], msg["sender"], msg["reply_to"]) == ("file", "beta", 2)
+    assert msg["file"] == {"name": "data.bin", "version": 1, "size": len(data)}
+    # The turn did not move: beta still owes the answer.
+    assert (await small.list_rooms("s-b"))[1]["your_turn"] is True
+    files = await small.list_files("s-a", "konu")
+    assert files[0]["mime"] == "application/octet-stream"
+    # Leftover temp files would show up here.
+    assert [p.name for p in (tmp_path / "files" / "konu").iterdir()] == [out["file_id"]]
+
+
+async def test_ticket_is_single_use_and_expires(small: Service) -> None:
+    req = await small.request_upload("s-a", "konu", "a.txt", 2)
+    await small.receive_upload(_token(req), _body(b"hi"), 2)
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_token(req), _body(b"hi"), 2)
+    assert exc.value.code == "TICKET_INVALID"
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload("not-a-ticket", _body(b"hi"), 2)
+    assert exc.value.code == "TICKET_INVALID"
+
+    old = await small.request_upload("s-a", "konu", "b.txt", 2)
+    async with small.db.transaction() as c:
+        await c.execute("UPDATE transfer_tickets SET expires_at = '2000-01-01T00:00:00.000Z'")
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_token(old), _body(b"hi"), 2)
+    assert exc.value.code == "TICKET_INVALID"
+
+
+@pytest.mark.parametrize(
+    ("chunks", "length"),
+    [
+        ((b"hello", b"!"), None),  # body longer than declared, no Content-Length
+        ((b"hel",), None),  # body shorter
+        ((b"hello",), 6),  # Content-Length says something else
+    ],
+)
+async def test_size_mismatch_frees_the_version(
+    small: Service, tmp_path: Path, chunks: tuple[bytes, ...], length: int | None
+) -> None:
+    req = await small.request_upload("s-a", "konu", "n.txt", 5)
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_token(req), _body(*chunks), length)
+    assert exc.value.code == "SIZE_MISMATCH" and exc.value.extra["expected"] == 5
+    async with small.db.read() as c:
+        assert list(await c.execute_fetchall("SELECT count(*) FROM files"))[0][0] == 0
+        assert list(await c.execute_fetchall("SELECT count(*) FROM transfer_tickets"))[0][0] == 0
+    folder = tmp_path / "files" / "konu"
+    assert not folder.exists() or list(folder.iterdir()) == []
+    assert (await small.request_upload("s-a", "konu", "n.txt", 5))["version"] == 1
+
+
+async def test_room_closed_before_body(small: Service) -> None:
+    req = await small.request_upload("s-a", "konu", "late.txt", 2)
+    await small.close_room("s-a", "konu")
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_token(req), _body(b"hi"), 2)
+    assert exc.value.code == "ROOM_CLOSED"
+    async with small.db.read() as c:
+        assert list(await c.execute_fetchall("SELECT count(*) FROM files"))[0][0] == 0
+
+
+async def test_pdf_text_is_extracted(svc: Service, tmp_path: Path) -> None:
+    pdf = make_pdf("Hello first page", "Second page here")
+    req = await svc.request_upload("s-a", "konu", "spec.pdf", len(pdf))
+    out = await svc.receive_upload(_token(req), _body(pdf), len(pdf))
+    assert out["mime"] == "application/pdf" and out["pdf_text"] is True
+    fid = str(out["file_id"])
+    async with svc.db.read() as c:
+        f = await db.get_file(c, fid)
+    assert f is not None and f.text_cache == f"{fid}.txt"
+    text = (tmp_path / "files" / "konu" / f.text_cache).read_text("utf-8")
+    assert "--- page 1 ---\nHello first page" in text
+    assert "--- page 2 ---\nSecond page here" in text
+    assert svc.files is not None and svc.files.delete("konu", fid)
+    assert list((tmp_path / "files" / "konu").iterdir()) == []
+
+
+async def test_broken_pdf_is_kept_without_text(svc: Service) -> None:
+    broken = b"%PDF-1.4\nthis is not really a pdf\n%%EOF\n"
+    req = await svc.request_upload("s-a", "konu", "bad.pdf", len(broken))
+    out = await svc.receive_upload(_token(req), _body(broken), len(broken))
+    assert out["pdf_text"] is False
+    assert [f["name"] for f in await svc.list_files("s-a", "konu")] == ["bad.pdf"]
+
+
+async def test_http_upload_with_ticket_only(base_url: str) -> None:
+    """T-12 path: request_upload over MCP, then a plain PUT without the access token."""
+    pdf = make_pdf("Ticket upload works")
+    async with AsyncExitStack() as stack:
+        a = await _client(stack, base_url)
+        b = await _client(stack, base_url)
+        await _ok(a, "join", name="alpha")
+        await _ok(b, "join", name="beta")
+        await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
+        await _ok(a, "wait_for_messages", room="konu", timeout_s=0)
+        req = await _ok(b, "request_upload", room="konu", name="spec.pdf", size=len(pdf))
+        url = req["upload_url"].replace("http://localhost:8000", base_url)
+        async with httpx2.AsyncClient() as http:
+            r = await http.put(url, content=pdf)
+            assert r.status_code == 201, r.text
+            assert r.json()["version"] == 1 and r.json()["pdf_text"] is True
+            again = await http.put(url, content=pdf)
+            assert again.status_code == 410 and again.json()["code"] == "TICKET_INVALID"
+
+            req2 = await _ok(b, "request_upload", room="konu", name="x.txt", size=3)
+            url2 = req2["upload_url"].replace("http://localhost:8000", base_url)
+            bad = await http.put(url2, content=b"toolong")
+            assert bad.status_code == 400 and bad.json()["code"] == "SIZE_MISMATCH"
+            # Other paths still need the access token.
+            assert (await http.get(f"{base_url}/mcp")).status_code == 401
+        got = await _ok(a, "wait_for_messages", room="konu", timeout_s=0)
+        assert got["messages"][-1]["file"] == {"name": "spec.pdf", "version": 1, "size": len(pdf)}
+        assert await _err(b, "request_upload", room="konu", name="big.bin", size=21 * 2**20) == (
+            "TOO_LARGE"
         )

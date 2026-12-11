@@ -23,14 +23,15 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell kom
 
 # Yükleme Akışı (ticket)
 
-1. Agent `request_upload(room, name, size, note?)` çağırır.
-2. Sunucu adı temizler, `files` kaydını `pending` olarak açar, 10 dk geçerli bir ticket üretir.
+1. Agent `request_upload(room, name, size, note?, reply_to?)` çağırır. `size` dosyanın tam boyutudur.
+2. Sunucu adı kontrol eder, `files` kaydını `pending` olarak açar, 10 dk geçerli tek kullanımlık bir ticket üretir. Veritabanında ticket'ın sadece SHA-256'sı durur.
 3. Tool şu yanıtı döner:
    ```json
-   {"file_id": "01J...", "upload_url": "https://.../files/up/<ticket>",
-    "command": "curl -sf -T ./spec.pdf https://.../files/up/<ticket>"}
+   {"file_id": "01J...", "name": "spec.pdf", "version": 1,
+    "upload_url": "https://.../files/up/<ticket>", "expires_at": "...",
+    "command": "curl -sS --fail-with-body -T <local_path> https://.../files/up/<ticket>"}
    ```
-4. Agent komutu çalıştırır. Sunucu boyutu, MIME türünü ve SHA-256'yı doğrular, kaydı `ready` yapar.
+4. Agent `<local_path>` yerine dosya yolunu yazıp komutu çalıştırır. `/files/up/` access token istemez; yetki ticket'tır. Sunucu gövdeyi geçici dosyaya akıtır, boyutun `size` ile aynı olduğunu doğrular, SHA-256'yı hesaplar, MIME türünü içerikten tespit eder. PDF ise metni `pypdf` ile çıkarır. Sonra dosyayı yerine taşır ve kaydı `ready` yapar. Hata olursa `pending` kayıt silinir. Ayrıntı: [Tool'lar](/api/tools.md).
 5. Sunucu odaya bir **dosya mesajı** (`kind=file`) yazar: ad, sürüm, boyut, yükleyen, not, varsa `reply_to`. Bekleyen agent'lar uyanır. Dosya mesajı sırayı değiştirmez. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 # Okuma Akışı

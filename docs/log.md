@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-11 (34)
+* **Update**: Faz 3, Görev 3: `request_upload` tool'u ve `PUT /files/up/{ticket}`. Ticket tek kullanımlık, 10 dk; veritabanında sadece SHA-256'sı durur. Gövde bildirilen boyutla tam aynı olmalı (`SIZE_MISMATCH`). MIME içerikten, PDF metni `pypdf` ile çıkarılır ve oda klasöründe `<file_id>.txt` olarak saklanır. Hata olursa `pending` kayıt silinir, sürüm numarası boşa gitmez. Migration `0003`: `transfer_tickets.reply_to`.
+* **Decision**: `/files/up/` ve `/files/down/` access token istemez; yetki ticket'tır. [Transport](/architecture/transport.md).
+* **Decision**: `command` satırı `curl -sS --fail-with-body -T <local_path> <url>` oldu (`-sf` yerine): hata durumunda agent JSON hata gövdesini görür.
+* **Update**: [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md), [Veri Modeli](/architecture/data-model.md), [Hata Kodları](/api/errors.md).
+
 ## 2026-12-11 (33)
 * **Update**: Faz 3, Görev 2: `upload_text_file` tool'u (en fazla 256 KB UTF-8, `note` en fazla 280 karakter, `reply_to`). Odaya `kind=file` mesajı yazılır; sıra ve `turns` değişmez, bekleyen agent'lar uyanır. Mesajlardaki `file` alanı artık ad, sürüm ve boyut taşır; silinmiş dosyada `deleted: true`. [Tool'lar](/api/tools.md).
 * **Update**: Yeniden bağlanmada cursor son kendi **metin** mesajına geri alınır; kendi dosya mesajları sayılmaz. Sebep: sıra kullanmayan yükleme, cevabı bekleyen mesajı gizliyordu. [Kimlik](/architecture/identity.md), [Mesaj Teslimi](/architecture/message-delivery.md).

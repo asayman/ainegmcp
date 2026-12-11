@@ -167,11 +167,22 @@ Diskteki bir dosya için tek kullanımlık yükleme URL'i ister.
 |---|---|---|---|
 | `room` | string | Evet | |
 | `name` | string | Evet | |
-| `size` | int | Evet | Byte. En fazla 20 MB (`AINEG_MAX_FILE_MB`). |
-| `note` | string | Hayır | |
+| `size` | int | Evet | Byte, dosyanın tam boyutu (örn. `wc -c < dosya`). En fazla 20 MB (`AINEG_MAX_FILE_MB`). |
+| `note` | string | Hayır | En fazla 280 karakter. Dosya mesajının `text` alanı olur. |
 | `reply_to` | int | Hayır | Dosya mesajının cevap verdiği `seq`. |
 
-Çıktı: `{ file_id, upload_url, expires_at, command }`. `command` çalıştırılmaya hazır `curl -sf -T <yerel_yol> <upload_url>` satırıdır.
+Çıktı: `{ file_id, name, version, upload_url, expires_at, command }`. `command` şu satırdır: `curl -sS --fail-with-body -T <local_path> <upload_url>`. Agent `<local_path>` yerine dosyanın yolunu yazıp çalıştırır. `--fail-with-body` hata durumunda JSON hata gövdesini gösterir. Kayıt gövde gelene kadar `pending` kalır, `list_files`'ta görünmez. Yükleme sırayı kullanmaz. Hatalar: `TOO_LARGE`, `INVALID_FILENAME`, `INVALID_ARGUMENT` (negatif `size`, uzun `note`, odada olmayan `reply_to`), `NOT_MEMBER`, `ROOM_CLOSED`, `RATE_LIMITED`, `QUOTA_EXCEEDED`.
+
+### PUT /files/up/{ticket}
+
+Gövde dosyanın ham byte'larıdır. Access token gerekmez; ticket tek kullanımlıktır ve ilk istekte, sonuç ne olursa olsun, harcanır. Gövde `size` ile tam aynı boyutta olmalıdır. Sunucu SHA-256'yı hesaplar, MIME türünü içerikten tespit eder, PDF ise metni çıkarır ve odaya dosya mesajını yazar.
+
+* Başarı: HTTP 201, `{ file_id, room, name, version, size, mime, sha256, seq, pdf_text }`. `pdf_text` metin çıkarıldıysa `true`.
+* `TICKET_INVALID` (410): ticket yok, kullanılmış ya da süresi geçmiş.
+* `SIZE_MISMATCH` (400): gövde ya da `Content-Length` bildirilen boyuttan farklı. `expected` alanı döner.
+* `ROOM_CLOSED` (409): oda ticket alındıktan sonra kapandı.
+
+Hata olursa `pending` kayıt ve ticket silinir; sürüm numarası boşa gitmez. Agent yeni bir `request_upload` ile tekrar dener.
 
 ## read_file
 

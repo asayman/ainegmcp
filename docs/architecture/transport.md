@@ -44,7 +44,7 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 * Token sabit zamanlı karşılaştırılır (`hmac.compare_digest`).
 * Auth en dıştaki middleware'dir. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` yanıtını görmez.
 * Ret: HTTP 401, `WWW-Authenticate: Bearer`, gövde `{"code": "UNAUTHORIZED", "message": ...}`.
-* `/files` (Faz 3) ticket ile çalışır; route eklenince auth middleware'in muaf yolları güncellenir.
+* `/files/up/` ve `/files/down/` altındaki yollar access token istemez; yolun içindeki tek kullanımlık ticket yetkidir. Agent'ın shell'deki `curl` komutu access token'ı bilmez. Ticket'ın ömrü kısa (`AINEG_TICKET_TTL_S`, varsayılan 10 dk) ve tek kullanımlıktır.
 
 # Zaman Aşımları
 

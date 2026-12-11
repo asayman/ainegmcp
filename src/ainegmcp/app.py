@@ -16,7 +16,9 @@ token gets 401 before any MCP handling (docs/architecture/transport.md).
 `/transcript/` paths take the admin token instead; the access token gets 403.
 Without `AINEG_ADMIN_TOKEN` the transcript route is not mounted (404).
 
-File routes (Phase 3) come later.
+File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`.
+The single-use ticket in the path is the credential, so `/files/` paths need
+no access token: an agent's shell `curl` does not have it.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from ainegmcp.db import Database
 from ainegmcp.files import FileStore
 from ainegmcp.hub import Hub
 from ainegmcp.mcp_server import build_mcp
+from ainegmcp.errors import ServiceError
 from ainegmcp.service import Limits, Service
 
 MCP_PATH = "/mcp"
@@ -51,6 +54,7 @@ PROTOCOL_HEADER = b"mcp-protocol-version"
 MAX_PROBE_BODY = 64 * 1024
 AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
+TICKET_PREFIXES = ("/files/up/", "/files/down/")  # the ticket is the credential
 ADMIN_PREFIX = "/transcript/"
 
 
@@ -76,7 +80,11 @@ class BearerAuth:
         self.public_paths = public_paths
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"] in self.public_paths:
+        if (
+            scope["type"] != "http"
+            or scope["path"] in self.public_paths
+            or scope["path"].startswith(TICKET_PREFIXES)
+        ):
             await self.app(scope, receive, send)
             return
         credentials = self._credentials(scope)
@@ -199,6 +207,7 @@ class Runtime:
                 Hub(),
                 Limits.from_settings(self.settings),
                 files=FileStore(self.settings.files_dir),
+                public_url=self.settings.public_base_url,
             )
             await service.start()
             self.service = service
@@ -242,10 +251,36 @@ def _transcript_route(runtime: Runtime) -> Any:
     return transcript_view
 
 
+FILE_ERROR_STATUS = {"TICKET_INVALID": 410, "SIZE_MISMATCH": 400, "ROOM_CLOSED": 409}
+
+
+def _upload_route(runtime: Runtime) -> Any:
+    async def upload(request: Request) -> Response:
+        length_header = request.headers.get("content-length")
+        try:
+            length = int(length_header) if length_header is not None else None
+        except ValueError:
+            length = None
+        try:
+            out = await runtime.get_service().receive_upload(
+                request.path_params["ticket"], request.stream(), length
+            )
+        except ServiceError as err:
+            status = FILE_ERROR_STATUS.get(err.code, 400)
+            return JSONResponse(err.to_dict(), status_code=status, headers=NO_STORE)
+        return JSONResponse(out, status_code=201, headers=NO_STORE)
+
+    return upload
+
+
+NO_STORE = {"Cache-Control": "no-store"}
+
+
 def create_app(settings: Settings) -> Starlette:
     runtime = Runtime(settings)
     mcp = build_mcp(runtime.get_service, lifespan=runtime.lifespan)
     mcp.custom_route("/healthz", methods=["GET"])(healthz)
+    mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))

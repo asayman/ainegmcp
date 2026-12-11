@@ -230,6 +230,30 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             ),
         )
 
+    @mcp.tool(
+        description=(
+            "Get a single-use upload link for a file on your disk (any type, up to the "
+            "server limit, see TOO_LARGE). Give the exact size in bytes (for example "
+            "from `wc -c < file`). Then run `command` in your shell with <local_path> "
+            "replaced; the link works once and expires at `expires_at`. When the body "
+            "arrives the server posts the file message. Uploading does not use your turn."
+        )
+    )
+    async def request_upload(
+        ctx: Context,
+        room: str,
+        name: str,
+        size: int,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.request_upload(
+                sid, room, name, size, note=note, reply_to=reply_to
+            ),
+        )
+
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.leave(sid), auto_join=False)

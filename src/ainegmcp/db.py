@@ -35,7 +35,12 @@ Conn = aiosqlite.Connection
 
 def utcnow() -> str:
     """Current UTC time, same text format as the schema's strftime default."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return stamp(datetime.now(UTC))
+
+
+def stamp(t: datetime) -> str:
+    """A UTC time in the schema's text format (sorts as text)."""
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 # --- Rows -------------------------------------------------------------------
@@ -125,6 +130,7 @@ class Ticket:
     max_size: int | None
     expires_at: str
     used_at: str | None
+    reply_to: int | None
 
 
 def _agent(row: aiosqlite.Row) -> Agent:
@@ -669,6 +675,15 @@ async def mark_file_ready(
     return _file(row)
 
 
+async def discard_pending_file(conn: Conn, file_id: str) -> bool:
+    """Remove a pending file and its tickets, so a failed upload frees its version."""
+    await conn.execute("DELETE FROM transfer_tickets WHERE file_id = ?", (file_id,))
+    cur = await conn.execute(
+        "DELETE FROM files WHERE id = ? AND status = 'pending'", (file_id,)
+    )
+    return cur.rowcount > 0
+
+
 async def mark_file_deleted(conn: Conn, file_id: str) -> FileRecord:
     """Soft delete: messages keep their file_id, the bytes are removed by the caller."""
     row = await _one(
@@ -765,15 +780,17 @@ async def create_ticket(
     agent: str,
     expires_at: str,
     max_size: int | None = None,
+    reply_to: int | None = None,
 ) -> Ticket:
     row = await _one(
         conn,
         """
-        INSERT INTO transfer_tickets (token_hash, kind, file_id, agent, max_size, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO transfer_tickets
+            (token_hash, kind, file_id, agent, max_size, expires_at, reply_to)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         RETURNING *
         """,
-        (token_hash, kind, file_id, agent, max_size, expires_at),
+        (token_hash, kind, file_id, agent, max_size, expires_at, reply_to),
     )
     assert row is not None
     return _ticket(row)

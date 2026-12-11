@@ -7,12 +7,14 @@ kept only in the database, so it never reaches a path on disk.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import tempfile
 from pathlib import Path
 
 import magic
+from pypdf import PdfReader
 
 from ainegmcp.errors import ServiceError
 
@@ -21,9 +23,13 @@ __all__ = [
     "FileStore",
     "check_filename",
     "detect_mime",
+    "detect_mime_file",
+    "pdf_text",
     "is_text_mime",
     "sha256_hex",
 ]
+
+log = logging.getLogger(__name__)
 
 MAX_FILENAME_CHARS = 128
 _FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -75,6 +81,29 @@ def detect_mime(data: bytes) -> str:
     return str(magic.from_buffer(data, mime=True))
 
 
+def detect_mime_file(path: Path) -> str:
+    return str(magic.from_file(str(path), mime=True))
+
+
+def pdf_text(path: Path) -> str | None:
+    """Text of a PDF, pages marked `--- page N ---`. None if it cannot be read.
+
+    Encrypted, broken or image-only PDFs give None (or empty pages); the agent
+    then downloads the file and reads it with its own tools.
+    """
+    try:
+        reader = PdfReader(path)
+        if reader.is_encrypted:
+            return None
+        pages = [(page.extract_text() or "").strip() for page in reader.pages]
+    except Exception:  # pypdf raises many kinds of errors on bad input
+        log.warning("PDF text extraction failed: %s", path.name, exc_info=True)
+        return None
+    if not any(pages):
+        return None
+    return "\n".join(f"--- page {i} ---\n{text}\n" for i, text in enumerate(pages, start=1))
+
+
 def is_text_mime(mime: str) -> bool:
     base = mime.split(";", 1)[0].strip().lower()
     return base.startswith("text/") or base in _TEXT_APPLICATION
@@ -97,9 +126,23 @@ class FileStore:
             raise ValueError(f"bad room or file id: {room!r}, {file_id!r}")
         return self.root / room / file_id
 
+    def text_path(self, room: str, file_id: str) -> Path:
+        """Extracted text of a file (PDF), next to it: `<file_id>.txt`."""
+        return self.path(room, file_id).with_name(f"{file_id}.txt")
+
+    def write_text(self, room: str, file_id: str, text: str) -> str:
+        """Store extracted text atomically. Returns the name for `files.text_cache`."""
+        return self._write_atomic(self.text_path(room, file_id), text.encode("utf-8")).name
+
+    def read_text(self, room: str, file_id: str) -> str:
+        return self.text_path(room, file_id).read_text("utf-8")
+
     def write(self, room: str, file_id: str, data: bytes) -> Path:
         """Write atomically: a reader sees the whole file or nothing."""
-        target = self.path(room, file_id)
+        return self._write_atomic(self.path(room, file_id), data)
+
+    @staticmethod
+    def _write_atomic(target: Path, data: bytes) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".upload-")
         try:
@@ -113,6 +156,20 @@ class FileStore:
             raise
         return target
 
+    def new_temp(self, room: str) -> Path:
+        """An empty temporary file in the room folder, for a streamed upload."""
+        folder = self.path(room, "0" * 26).parent
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix=".upload-")
+        os.close(fd)
+        return Path(tmp)
+
+    def commit(self, tmp: Path, room: str, file_id: str) -> Path:
+        """Move a finished temporary file to its place (atomic rename)."""
+        target = self.path(room, file_id)
+        os.replace(tmp, target)
+        return target
+
     def read(self, room: str, file_id: str) -> bytes:
         return self.path(room, file_id).read_bytes()
 
@@ -120,7 +177,8 @@ class FileStore:
         return self.path(room, file_id).is_file()
 
     def delete(self, room: str, file_id: str) -> bool:
-        """Remove the bytes. Returns False if they were not there."""
+        """Remove the bytes and any extracted text. False if the bytes were not there."""
+        self.text_path(room, file_id).unlink(missing_ok=True)
         try:
             self.path(room, file_id).unlink()
         except FileNotFoundError:

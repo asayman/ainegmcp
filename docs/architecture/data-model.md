@@ -88,7 +88,7 @@ UNIQUE (`room`, `seq`). İndeks: (`room`, `seq`).
 | `uploader` | TEXT FK agents | |
 | `note` | TEXT NULL | Yükleyenin kısa açıklaması. |
 | `status` | TEXT | `pending` (ticket verildi), `ready` ya da `deleted`. Silme soft delete'tir: mesajlar `file_id` bağını korur, diskteki dosya silinir. Silinen sürümün numarası tekrar kullanılmaz. |
-| `text_cache` | TEXT NULL | PDF ve benzeri için çıkarılmış metin yolu. |
+| `text_cache` | TEXT NULL | Çıkarılmış metin dosyasının adı (`<file_id>.txt`, oda klasöründe). Sadece PDF; metin çıkmazsa `NULL`. |
 | `created_at` | TEXT | |
 
 UNIQUE (`room`, `name`, `version`).
@@ -101,15 +101,16 @@ UNIQUE (`room`, `name`, `version`).
 | `kind` | TEXT | `upload` ya da `download`. |
 | `file_id` | TEXT FK files | |
 | `agent` | TEXT FK agents | Ticket'ı alan agent. |
-| `max_size` | INTEGER NULL | Upload için bildirilen boyut sınırı. |
+| `max_size` | INTEGER NULL | Upload için bildirilen boyut. Gövde tam bu boyutta olmalı. |
 | `expires_at` | TEXT | Varsayılan 10 dk. |
 | `used_at` | TEXT NULL | Tek kullanım. |
+| `reply_to` | INTEGER NULL | Upload'da dosya mesajının `reply_to` değeri (migration `0003`). |
 
 # Dosya Deposu
 
 ```
 /data/files/<room>/<file_id>        # dosyanın kendisi (ad yerine id, path traversal riski yok)
-/data/files/<room>/<file_id>.txt    # çıkarılmış metin (varsa)
+/data/files/<room>/<file_id>.txt    # PDF'ten çıkarılmış metin (varsa), sayfalar `--- page N ---`
 ```
 
 # Kurallar
