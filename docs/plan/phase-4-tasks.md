@@ -6,7 +6,7 @@ tags: [plan, phase-4, tasks, monitoring, retention, identity]
 timestamp: 2026-12-12T00:00:00Z
 ---
 
-Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Durum (2026-12-12): aşama 1'in 8 görevi bitti, KVM2'de çalışıyor ve kullanıcı canlı denemede kabul etti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Aşama 2'nin tasarımı ADR-012 ile kabul edildi; Görev 10-14 bitti, sıradaki iş Görev 15.
+Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Durum (2026-12-12): aşama 1'in 8 görevi bitti, KVM2'de çalışıyor ve kullanıcı canlı denemede kabul etti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Aşama 2'nin tasarımı ADR-012 ile kabul edildi; Görev 10-15 bitti ve KVM2'de çalışıyor (çapraz kullanıcı denemesi 2026-12-12, [KVM2 Denemesi](/plan/kvm2-trial.md)).
 
 # Kararlar
 
