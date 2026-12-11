@@ -45,8 +45,8 @@ mcp.<ip-tireli>.sslip.io {
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `AINEG_ACCESS_TOKEN` | (zorunlu) | Paylaşılan erişim token'ı. `openssl rand -hex 32`. |
-| `AINEG_ADMIN_TOKEN` | (yok) | `/transcript` için ayrı token. Tanımlı değilse döküm route'u kapalı. Access token'dan farklı, en az 32 karakter; aynıysa ya da kısaysa süreç başlamaz. Boş değer tanımsız sayılır. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
+| `AINEG_ACCESS_TOKEN` | (kaldırıldı) | Artık yok. Tanımlıysa (boş bile olsa) süreç başlamaz (çıkış kodu 2). Agent'lar kendi token'ını kullanır ([ADR-012](/decisions/adr-012-accounts.md)). |
+| `AINEG_ADMIN_TOKEN` | (yok) | `/transcript` için ayrı token. Tanımlı değilse döküm route'u kapalı. En az 32 karakter; kısaysa süreç başlamaz. Boş değer tanımsız sayılır. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
 | `AINEG_PUBLIC_URL` | (zorunlu) | Ticket URL'lerinin tabanı, örn. `https://mcp.<ip-tireli>.sslip.io`. |
 | `AINEG_HOST` | `127.0.0.1` | Dinlenen adres. Docker imajında `0.0.0.0`; dışarıya sadece compose'taki `127.0.0.1:8000` açılır. |
 | `AINEG_PORT` | `8000` | |
@@ -80,13 +80,13 @@ mcp.<ip-tireli>.sslip.io {
    Sadece repo'daki dosyalar gider; `.env`, `data/` ve `backup/` dokunulmaz. Deploy key kurulunca bu adım sunucuda `git pull` olur.
 3. `cd /opt/ainegmcp && docker compose -f deploy/compose.yaml up -d --build`. Compose proje adı `ainegmcp`, container `ainegmcp-app-1`.
 4. Caddyfile değiştiyse: `sudo caddy validate --config /etc/caddy/Caddyfile`, sonra `sudo systemctl reload caddy`.
-5. Kontrol: yerelde sunucunun `AINEG_PUBLIC_URL`, `AINEG_ACCESS_TOKEN` ve `AINEG_ADMIN_TOKEN` değerleriyle `uv run python scripts/remote_smoke.py`. Token'lar ekrana yazılmaz. Bkz. [KVM2 Denemesi](/plan/kvm2-trial.md).
+5. Kontrol: yerelde sunucunun `AINEG_PUBLIC_URL`, bir agent token'ı ve `AINEG_ADMIN_TOKEN` değerleriyle `uv run python scripts/remote_smoke.py`. Token'lar ekrana yazılmaz. Bkz. [KVM2 Denemesi](/plan/kvm2-trial.md).
 6. Faz 4: `main`'e merge olunca GitHub Actions imajı build edip GHCR'a iter.
 
 ## İlk Kurulum
 
 1. `/opt/ainegmcp` altına kodu gönder (adım 2).
-2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_ACCESS_TOKEN`, `AINEG_ADMIN_TOKEN`, `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`.
+2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_ADMIN_TOKEN`, `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`.
 3. `mkdir -p data/files backup`, `sudo chown -R 10001:10001 data`. Container `app` kullanıcısıyla (uid 10001) çalışır.
 4. Yedek cron'u: `sudo install -m 644 -o root -g root deploy/ainegmcp-backup.cron /etc/cron.d/ainegmcp-backup`. `sudo apt install sqlite3` gerekir.
 

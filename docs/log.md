@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (55)
+* **Update**: Faz 4, Görev 11: MCP kimliği agent token'ından gelir ([ADR-012](/decisions/adr-012-accounts.md)). `BearerAuth` token'ın SHA-256'sını veritabanında arar ve adı isteğe koyar; bilinmeyen, iptal edilmiş, sahipsiz adın ya da kapatılmış kullanıcının token'ı 401. İlk tool çağrısı token'ın adıyla otomatik `join` yapar; `join(name)` ya da `X-Agent-Name` başka ad verirse yeni hata kodu `NAME_NOT_OWNED`. `NAME_IN_USE` ve 120 sn devralma sürer. Agent token admin yollarında 403, admin token `/mcp` üzerinde 401.
+* **Decision**: `AINEG_ACCESS_TOKEN` kalktı; tanımlıysa (boş bile olsa) süreç başlamaz. [Kimlik](/architecture/identity.md), [Hata Kodları](/api/errors.md), [Tool'lar](/api/tools.md), [Taşıma](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi. `scripts/remote_smoke.py` ve `scripts/local_trial.sh` hâlâ eski token'ı okur; Görev 15'te değişir.
+
 ## 2026-12-12 (54)
 * **Update**: Faz 4, Görev 10: migration `0005_accounts.sql` (`users`, `invites`, `agent_tokens`, `agents.owner_id`; ad başına tek geçerli token için partial unique index). `db.py` kullanıcı, davet, ad sahipliği ve token fonksiyonları; `accounts.py` şifre hash'i (stdlib `hashlib.scrypt`) ve token üretimi ile SHA-256 hash'i. Eski adlar sahipsiz kalır. [Veri Modeli](/architecture/data-model.md).
 

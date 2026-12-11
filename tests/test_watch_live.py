@@ -34,8 +34,8 @@ async def _session(base: str) -> str:
 
 
 async def _room(stack: AsyncExitStack, base: str) -> tuple[Any, Any]:
-    a = await client(stack, base)
-    b = await client(stack, base)
+    a = await client(stack, base, "alpha")
+    b = await client(stack, base, "beta")
     await ok(a, "join", name="alpha")
     await ok(b, "join", name="beta")
     await ok(a, "create_room", name="konu", members=["beta"], topic="test")

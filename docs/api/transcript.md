@@ -21,9 +21,9 @@ timestamp: 2026-12-12T00:00:00Z
 
 | Durum | Yanıt |
 |---|---|
-| `AINEG_ADMIN_TOKEN` tanımsız | Route yok. Access token ile 404, token'sız 401 (her bilinmeyen yol gibi). |
+| `AINEG_ADMIN_TOKEN` tanımsız | Route yok. Agent token ile 404, token'sız 401 (her bilinmeyen yol gibi). |
 | Admin token | 200 |
-| Access token | 403 `FORBIDDEN` |
+| Agent token | 403 `FORBIDDEN` |
 | Token yok ya da yanlış | 401 `UNAUTHORIZED` |
 | Admin token ile `/mcp` | 401. Admin token sadece döküm içindir. |
 

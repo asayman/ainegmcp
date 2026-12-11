@@ -14,12 +14,15 @@ from pydantic import (
     Field,
     SecretStr,
     ValidationError,
-    ValidationInfo,
     field_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_TOKEN_LENGTH = 32
+ACCESS_TOKEN_REMOVED = (
+    "is removed: each agent now has its own token (docs/decisions/adr-012-accounts.md). "
+    "Delete it from the environment and .env"
+)
 
 
 class Settings(BaseSettings):
@@ -30,7 +33,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    access_token: SecretStr
+    # Removed by ADR-012. Declared only so that a value left in .env stops the start.
+    access_token: SecretStr | None = None
     # Optional. Unset: /transcript is closed (404). See docs/decisions/adr-009-room-access.md.
     admin_token: SecretStr | None = None
     public_url: AnyHttpUrl
@@ -62,7 +66,13 @@ class Settings(BaseSettings):
 
     @field_validator("access_token")
     @classmethod
-    def _token_strong_enough(cls, value: SecretStr) -> SecretStr:
+    def _access_token_removed(cls, value: SecretStr | None) -> None:
+        if value is not None:
+            raise ValueError(ACCESS_TOKEN_REMOVED)
+        return None
+
+    @staticmethod
+    def _token_strong_enough(value: SecretStr) -> SecretStr:
         if len(value.get_secret_value().strip()) < MIN_TOKEN_LENGTH:
             raise ValueError(
                 f"must be at least {MIN_TOKEN_LENGTH} characters "
@@ -77,14 +87,10 @@ class Settings(BaseSettings):
 
     @field_validator("admin_token")
     @classmethod
-    def _admin_token_separate(cls, value: SecretStr | None, info: ValidationInfo) -> SecretStr | None:
+    def _admin_token_strong(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:
             return None
-        cls._token_strong_enough(value)
-        access = info.data.get("access_token")
-        if access is not None and value.get_secret_value() == access.get_secret_value():
-            raise ValueError("must differ from AINEG_ACCESS_TOKEN")
-        return value
+        return cls._token_strong_enough(value)
 
     @field_validator("log_level", mode="before")
     @classmethod

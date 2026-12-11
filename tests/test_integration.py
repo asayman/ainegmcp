@@ -114,8 +114,8 @@ async def _run(
     base: str, alpha_steps: list[str | None], beta_steps: list[str | None]
 ) -> tuple[VirtualAgent, VirtualAgent, dict[str, Any], dict[str, Any]]:
     async with AsyncExitStack() as stack:
-        ca = await client(stack, base, **{"X-Agent-Name": "alpha"})
-        cb = await client(stack, base)
+        ca = await client(stack, base, "alpha")
+        cb = await client(stack, base, "beta")
         await ok(cb, "join", name="beta", about="virtual agent")
         assert "(prompt v7)" in await _prompt_text(ca, "alpha")
         assert "(prompt v7)" in await _prompt_text(cb, "beta")

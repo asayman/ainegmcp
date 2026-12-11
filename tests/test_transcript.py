@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack
 import httpx2
 import pytest
 from conftest import ADMIN_TOKEN
-from mcp_helpers import AUTH, client, ok
+from mcp_helpers import auth, client, ok
 
 ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 
@@ -13,8 +13,8 @@ ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 async def _talk_and_close(base: str) -> None:
     """alpha and beta talk in `konu` and close it by agreement."""
     async with AsyncExitStack() as stack:
-        a = await client(stack, base)
-        b = await client(stack, base)
+        a = await client(stack, base, "alpha")
+        b = await client(stack, base, "beta")
         await ok(a, "join", name="alpha")
         await ok(b, "join", name="beta")
         await ok(a, "create_room", name="konu", members=["beta"], topic="test topic")
@@ -37,12 +37,12 @@ async def _get(base: str, path: str, headers: dict[str, str] | None = None) -> h
 
 
 async def test_closed_without_admin_token(base_url: str) -> None:
-    assert (await _get(base_url, "/transcript/lobby", AUTH)).status_code == 404
+    assert (await _get(base_url, "/transcript/lobby", await auth(base_url, "alpha"))).status_code == 404
     assert (await _get(base_url, "/transcript/lobby")).status_code == 401
 
 
 async def test_access_token_is_forbidden(admin_url: str) -> None:
-    r = await _get(admin_url, "/transcript/lobby", AUTH)
+    r = await _get(admin_url, "/transcript/lobby", await auth(admin_url, "alpha"))
     assert r.status_code == 403 and r.json()["code"] == "FORBIDDEN"
 
 
@@ -107,8 +107,8 @@ async def test_open_room_has_no_summary(admin_url: str) -> None:
 async def test_transcript_shows_files_and_attachments(admin_url: str) -> None:
     """Phase 3, task 8: file messages and attachments with name, version and size."""
     async with AsyncExitStack() as stack:
-        a = await client(stack, admin_url)
-        b = await client(stack, admin_url)
+        a = await client(stack, admin_url, "alpha")
+        b = await client(stack, admin_url, "beta")
         await ok(a, "join", name="alpha")
         await ok(b, "join", name="beta")
         await ok(a, "create_room", name="konu", members=["beta"], topic="t")

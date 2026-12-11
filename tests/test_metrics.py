@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx2
 import pytest
 from conftest import ADMIN_TOKEN
-from mcp_helpers import AUTH, client, ok
+from mcp_helpers import auth, client, ok
 
 from ainegmcp import db
 from ainegmcp.db import Database
@@ -26,7 +26,7 @@ async def _get(base: str, headers: dict[str, str] | None = None) -> httpx2.Respo
 
 
 async def test_closed_without_admin_token(base_url: str) -> None:
-    assert (await _get(base_url, AUTH)).status_code == 404
+    assert (await _get(base_url, await auth(base_url, "alpha"))).status_code == 404
     assert (await _get(base_url)).status_code == 401
 
 
@@ -37,14 +37,14 @@ async def test_no_or_wrong_token_is_401(admin_url: str, headers: dict[str, str] 
 
 
 async def test_access_token_is_forbidden(admin_url: str) -> None:
-    r = await _get(admin_url, AUTH)
+    r = await _get(admin_url, await auth(admin_url, "alpha"))
     assert r.status_code == 403 and r.json()["code"] == "FORBIDDEN"
 
 
 async def test_admin_gets_counts_without_text(admin_url: str) -> None:
     async with AsyncExitStack() as stack:
-        a = await client(stack, admin_url)
-        b = await client(stack, admin_url)
+        a = await client(stack, admin_url, "alpha")
+        b = await client(stack, admin_url, "beta")
         await ok(a, "join", name="alpha")
         await ok(b, "join", name="beta")
         await ok(a, "create_room", name="konu", members=["beta"], topic=SECRET_TEXT)

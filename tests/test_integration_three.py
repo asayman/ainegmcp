@@ -102,7 +102,7 @@ async def _run(base: str, steps: dict[str, list[Step]]) -> dict[str, VirtualAgen
     async with AsyncExitStack() as stack:
         agents = {}
         for name in ("alpha", "beta", "gamma"):
-            c = await client(stack, base)
+            c = await client(stack, base, name)
             await ok(c, "join", name=name, about="virtual agent")
             agents[name] = VirtualAgent(c, name, steps[name], summary=f"{name} summary")
         waiting = [asyncio.create_task(agents[n].accept_invite()) for n in ("beta", "gamma")]

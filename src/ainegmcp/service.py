@@ -36,7 +36,7 @@ from typing import Any
 
 from ulid import ULID
 
-from ainegmcp import db, protocol
+from ainegmcp import accounts, db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
 from ainegmcp.errors import ServiceError
@@ -72,6 +72,7 @@ MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
 HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
 
+TOKEN_TOUCH_S = 60  # agent_tokens.last_used_at is written at most this often per token
 NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_seen
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
@@ -265,6 +266,7 @@ class Service:
         self._disk_warned = False  # set while usage stays at or above the warning level
         self.last_cleanup_at: str | None = None  # UTC time of the last finished cleanup
         self._waiting: Counter[str] = Counter()
+        self._token_touched: dict[str, float] = {}  # token hash -> monotonic time
 
     async def start(self) -> None:
         """Create the lobby if it does not exist yet, and the file folder
@@ -573,7 +575,45 @@ class Service:
 
     # --- identity -----------------------------------------------------------
 
-    async def join(self, session_id: str, name: str, about: str | None = None) -> dict[str, Any]:
+    async def agent_for_token(self, token: str) -> str | None:
+        """The agent name a live agent token names, or None (ADR-012).
+
+        Revoked, unknown, unowned or disabled-owner tokens give None. Updates
+        the token's `last_used_at` at most once per TOKEN_TOUCH_S.
+        """
+        h = accounts.token_hash(token)
+        async with self.db.read() as c:
+            agent = await db.agent_for_token(c, h)
+        if agent is None:
+            return None
+        now = time.monotonic()
+        last = self._token_touched.get(h)
+        if last is None or now - last >= TOKEN_TOUCH_S:
+            self._token_touched[h] = now
+            async with self.db.transaction() as c:
+                await db.touch_agent_token(c, h)
+        return agent.name
+
+    async def join(
+        self,
+        session_id: str,
+        name: str,
+        about: str | None = None,
+        *,
+        token_agent: str | None = None,
+    ) -> dict[str, Any]:
+        """Bind the session to `name`.
+
+        `token_agent` is the name the request's agent token gives; the MCP
+        layer always passes it, and `name` must equal it (NAME_NOT_OWNED).
+        None skips the check (service tests).
+        """
+        if token_agent is not None and name != token_agent:
+            raise ServiceError(
+                "NAME_NOT_OWNED",
+                f"This token belongs to {token_agent!r}; it cannot use {name!r}.",
+                token_agent=token_agent,
+            )
         if not NAME_RE.match(name):
             raise ServiceError("INVALID_NAME", "Name must match ^[a-z][a-z0-9_-]{1,31}$.")
         if name == db.SYSTEM_AGENT:

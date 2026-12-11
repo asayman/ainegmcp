@@ -146,9 +146,9 @@ async def test_list_files_needs_membership(svc: Service) -> None:
 
 async def test_mcp_list_files(base_url: str) -> None:
     async with AsyncExitStack() as stack:
-        a = await _client(stack, base_url)
-        b = await _client(stack, base_url)
-        c = await _client(stack, base_url)
+        a = await _client(stack, base_url, "alpha")
+        b = await _client(stack, base_url, "beta")
+        c = await _client(stack, base_url, "gamma")
         await _ok(a, "join", name="alpha")
         await _ok(b, "join", name="beta")
         await _ok(c, "join", name="gamma")
@@ -291,8 +291,8 @@ async def test_deleted_file_shows_in_old_messages(svc: Service) -> None:
 
 async def test_mcp_upload_text_file(base_url: str) -> None:
     async with AsyncExitStack() as stack:
-        a = await _client(stack, base_url)
-        b = await _client(stack, base_url)
+        a = await _client(stack, base_url, "alpha")
+        b = await _client(stack, base_url, "beta")
         await _ok(a, "join", name="alpha")
         await _ok(b, "join", name="beta")
         await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
@@ -502,8 +502,8 @@ async def test_http_upload_with_ticket_only(base_url: str) -> None:
     """T-12 path: request_upload over MCP, then a plain PUT without the access token."""
     pdf = make_pdf("Ticket upload works")
     async with AsyncExitStack() as stack:
-        a = await _client(stack, base_url)
-        b = await _client(stack, base_url)
+        a = await _client(stack, base_url, "alpha")
+        b = await _client(stack, base_url, "beta")
         await _ok(a, "join", name="alpha")
         await _ok(b, "join", name="beta")
         await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
@@ -673,8 +673,8 @@ async def test_http_download(base_url: str) -> None:
     """T-13 path: get_download_url over MCP, then a plain GET without the access token."""
     data = make_png()
     async with AsyncExitStack() as stack:
-        a = await _client(stack, base_url)
-        b = await _client(stack, base_url)
+        a = await _client(stack, base_url, "alpha")
+        b = await _client(stack, base_url, "beta")
         await _ok(a, "join", name="alpha")
         await _ok(b, "join", name="beta")
         await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
@@ -809,8 +809,8 @@ async def test_send_message_attachment_errors(svc: Service) -> None:
 
 async def test_mcp_delete_and_attach(base_url: str) -> None:
     async with AsyncExitStack() as stack:
-        a = await _client(stack, base_url)
-        b = await _client(stack, base_url)
+        a = await _client(stack, base_url, "alpha")
+        b = await _client(stack, base_url, "beta")
         await _ok(a, "join", name="alpha")
         await _ok(b, "join", name="beta")
         await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
@@ -951,9 +951,9 @@ async def test_upload_rate_limit(tmp_path: Path) -> None:
 
 async def test_http_upload_quota_status(tmp_path: Path) -> None:
     async with serve(tmp_path, room_quota_mb=1) as url, AsyncExitStack() as stack:
-        a = await _client(stack, url)
+        a = await _client(stack, url, "alpha")
         await _ok(a, "join", name="alpha")
-        b = await _client(stack, url)
+        b = await _client(stack, url, "beta")
         await _ok(b, "join", name="beta")
         await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
         big = 600 * 1024

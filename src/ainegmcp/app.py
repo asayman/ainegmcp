@@ -10,16 +10,17 @@ Protocol versions: agent identity is bound to the MCP session
 then falls back to the `initialize` handshake and gets an `Mcp-Session-Id`.
 See docs/decisions/adr-010-session-protocol.md.
 
-Auth: `BearerAuth` checks the shared access token on every HTTP request
-except `/healthz`. It is the outermost middleware, so a request without the
-token gets 401 before any MCP handling (docs/architecture/transport.md).
-`/transcript/` paths and `/metrics` take the admin token instead; the access
+Auth: `BearerAuth` checks an agent token (ADR-012) on every HTTP request
+except `/healthz`. It is the outermost middleware, so a request without a
+valid token gets 401 before any MCP handling (docs/architecture/transport.md).
+The token gives the agent name, which the MCP layer uses for `join`.
+`/transcript/` paths and `/metrics` take the admin token instead; an agent
 token gets 403. Without `AINEG_ADMIN_TOKEN` these routes are not mounted (404).
 
 File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
 `GET /files/down/{ticket}` sends a file to the shell `curl` of `read_file` or
 `get_download_url`. The single-use ticket in the path is the credential, so
-`/files/` paths need no access token: an agent's shell `curl` does not have it.
+`/files/` paths need no agent token: an agent's shell `curl` does not have it.
 `TicketMask` keeps those tickets out of the access log.
 
 Watch pages: `/watch` (watch.py) is the admin's read-only browser view. The
@@ -36,7 +37,7 @@ import hmac
 import json
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -110,25 +111,32 @@ def log_config() -> dict[str, Any]:
     return config
 
 
+TokenResolver = Callable[[str], Awaitable[str | None]]
+SCOPE_AGENT = "agent"  # scope["state"] key: the agent name the bearer token gives
+
+
 class BearerAuth:
     """Require `Authorization: Bearer <token>` on HTTP requests.
 
     Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
     Paths in `public_paths` need no token, nor do ticket paths and `/watch`
     pages (watch.py checks its own session cookie). Non-HTTP scopes pass.
-    With an admin token, admin paths (`is_admin_path`) take only that token
-    (access token: 403); every other path takes only the access token.
+
+    Admin paths (`is_admin_path`) take only the admin token; an agent token
+    gets 403. Every other path takes only an agent token (ADR-012): `resolve`
+    returns the agent name it gives, which goes to `scope["state"]["agent"]`
+    for the MCP layer. Unknown or revoked tokens get 401.
     """
 
     def __init__(
         self,
         app: ASGIApp,
-        token: str,
+        resolve: TokenResolver,
         admin_token: str | None = None,
         public_paths: frozenset[str] = PUBLIC_PATHS,
     ) -> None:
         self.app = app
-        self.token = token.encode("utf-8")
+        self.resolve = resolve
         self.admin_token = admin_token.encode("utf-8") if admin_token else None
         self.public_paths = public_paths
 
@@ -146,16 +154,28 @@ class BearerAuth:
             if _matches(credentials, self.admin_token):
                 await self.app(scope, receive, send)
                 return
-            if _matches(credentials, self.token):
+            if await self._agent(credentials) is not None:
                 body = {"code": "FORBIDDEN", "message": "This route needs the admin token."}
                 await JSONResponse(body, status_code=403)(scope, receive, send)
                 return
-        elif _matches(credentials, self.token):
-            await self.app(scope, receive, send)
-            return
+        else:
+            agent = await self._agent(credentials)
+            if agent is not None:
+                scope.setdefault("state", {})[SCOPE_AGENT] = agent
+                await self.app(scope, receive, send)
+                return
         body = {"code": "UNAUTHORIZED", "message": "Missing or invalid token."}
         headers = {"WWW-Authenticate": "Bearer"}
         await JSONResponse(body, status_code=401, headers=headers)(scope, receive, send)
+
+    async def _agent(self, credentials: bytes | None) -> str | None:
+        if not credentials:
+            return None
+        try:
+            token = credentials.decode("ascii")
+        except UnicodeDecodeError:
+            return None
+        return await self.resolve(token)
 
     @staticmethod
     def _credentials(scope: Scope) -> bytes | None:
@@ -250,6 +270,9 @@ class Runtime:
         if self.service is None:
             raise RuntimeError("service is not running")
         return self.service
+
+    async def agent_for_token(self, token: str) -> str | None:
+        return await self.get_service().agent_for_token(token)
 
     @contextlib.asynccontextmanager
     async def lifespan(self, _server: MCPServer[Any]) -> AsyncIterator[None]:
@@ -395,9 +418,7 @@ def create_app(settings: Settings) -> Starlette:
     )
     app.add_middleware(HandshakeOnly)
     # Added last, so it runs first: no token, no MCP handling.
-    app.add_middleware(
-        BearerAuth, token=settings.access_token.get_secret_value(), admin_token=admin_token
-    )
+    app.add_middleware(BearerAuth, resolve=runtime.agent_for_token, admin_token=admin_token)
     app.state.runtime = runtime
     app.state.watch = watch
     return app
