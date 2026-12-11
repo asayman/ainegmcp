@@ -750,6 +750,18 @@ class Service:
             raise ServiceError("AGENT_NOT_FOUND", f"No unowned agent named {name!r}.")
         return agent
 
+    async def visible_rooms(self, user_id: int) -> list[db.Room]:
+        """Rooms the user may watch: one of their agents is a member (ADR-012).
+
+        Membership stays after a token is revoked, so those rooms stay visible.
+        """
+        async with self.db.read() as c:
+            return await db.list_rooms_for_owner(c, user_id)
+
+    async def room_visible(self, user_id: int, room: str) -> bool:
+        async with self.db.read() as c:
+            return await db.room_visible_to(c, room, user_id)
+
     # --- identity -----------------------------------------------------------
 
     async def agent_for_token(self, token: str) -> str | None:

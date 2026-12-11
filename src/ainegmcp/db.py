@@ -460,6 +460,34 @@ async def list_rooms_for_agent(conn: Conn, agent: str) -> list[Room]:
     return [_room(r) for r in rows]
 
 
+async def list_rooms_for_owner(conn: Conn, user_id: int) -> list[Room]:
+    """Rooms with at least one member agent owned by the user (ADR-012)."""
+    rows = await _all(
+        conn,
+        """
+        SELECT DISTINCT r.* FROM rooms r
+        JOIN members m ON m.room = r.name
+        JOIN agents a ON a.name = m.agent
+        WHERE a.owner_id = ? ORDER BY r.created_at, r.name
+        """,
+        (user_id,),
+    )
+    return [_room(r) for r in rows]
+
+
+async def room_visible_to(conn: Conn, room: str, user_id: int) -> bool:
+    """True if one of the room's members is an agent owned by the user."""
+    row = await _one(
+        conn,
+        """
+        SELECT 1 FROM members m JOIN agents a ON a.name = m.agent
+        WHERE m.room = ? AND a.owner_id = ? LIMIT 1
+        """,
+        (room, user_id),
+    )
+    return row is not None
+
+
 # --- members ----------------------------------------------------------------
 
 

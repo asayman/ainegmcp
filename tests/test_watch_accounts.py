@@ -56,7 +56,7 @@ async def test_invite_link_registers_once(admin_url: str) -> None:
     assert r.status_code == 303 and r.headers["location"] == "/watch"
     sid = r.cookies.get(COOKIE)
     home = await _req(admin_url, "GET", "/watch", sid=sid)
-    assert home.status_code == 200 and "ayse" in home.text
+    assert home.status_code == 200 and 'href="/watch/agents"' in home.text
     # The link is used up.
     assert (await _req(admin_url, "GET", link)).status_code == 410
     assert (await _register(admin_url, link, "mert")).status_code == 410
@@ -135,11 +135,11 @@ async def test_user_session_is_not_admin(admin_url: str) -> None:
     assert (await _req(admin_url, "GET", "/watch/admin", sid=sid)).status_code == 404
     r = await _req(admin_url, "POST", "/watch/admin/invites", sid=sid)
     assert r.status_code == 404
-    # Room pages stay admin-only until task 14.
+    # A user with no agents sees no room (task 14).
     r = await _req(admin_url, "GET", "/watch/rooms/lobby", sid=sid)
-    assert r.status_code == 303
+    assert r.status_code == 404
     r = await _req(admin_url, "GET", "/watch/rooms/lobby/events", sid=sid)
-    assert r.status_code == 401
+    assert r.status_code == 404
 
 
 async def test_login_rate_limit_per_username(

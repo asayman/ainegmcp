@@ -256,9 +256,28 @@ class Watch:
     def _principal(self, request: Request) -> Principal | None:
         return self.sessions.principal(request.cookies.get(COOKIE))
 
-    def _signed_in(self, request: Request) -> bool:
-        """Admin session. The room pages are the admin's until task 14."""
-        return self._principal(request) == ADMIN
+    async def _viewer(self, request: Request) -> str | db.User | None:
+        """ADMIN, the signed-in open user, or None (no session).
+
+        A disabled user's session ends here.
+        """
+        principal = self._principal(request)
+        if principal is None or principal == ADMIN:
+            return principal
+        user = await self._service().get_user(int(principal))
+        if user is None or user.disabled_at is not None:
+            self.sessions.end(request.cookies.get(COOKIE))
+            return None
+        return user
+
+    async def _hidden(self, viewer: str | db.User, room: str) -> bool:
+        """True if a user may not see the room: none of their agents is a member.
+
+        Access is decided in the service (ADR-012); the admin sees every room.
+        """
+        if not isinstance(viewer, db.User):
+            return False
+        return not await self._service().room_visible(viewer.id, room)
 
     def _foreign(self, request: Request) -> bool:
         """A POST that did not come from this server's own pages (ADR-012).
@@ -391,7 +410,7 @@ class Watch:
         if principal is None:
             return _redirect(html.LOGIN_PATH)
         if principal != ADMIN:
-            return _page(html.not_found_page("admin"), 404)
+            return _page(html.missing_page(user=True), 404)
         return await self._admin_page()
 
     async def _admin_page(
@@ -415,7 +434,7 @@ class Watch:
         if principal is None:
             return _redirect(html.LOGIN_PATH)
         if principal != ADMIN:
-            return _page(html.not_found_page("admin"), 404)
+            return _page(html.missing_page(user=True), 404)
         if self._foreign(request):
             return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
         return None
@@ -442,7 +461,7 @@ class Watch:
         action = request.path_params["action"]
         user = await service.get_user(user_id)
         if user is None or action not in ("reset", "disable"):
-            return _page(html.not_found_page("admin"), 404)
+            return _page(html.missing_page(user=True), 404)
         if action == "disable":
             await service.disable_user(user_id)
             self.sessions.end_user(user_id)
@@ -476,15 +495,11 @@ class Watch:
         No session: login page. Admin: 404 (the admin has no agents). A
         disabled user's session ends. A POST must come from our own pages.
         """
-        principal = self._principal(request)
-        if principal is None:
+        user = await self._viewer(request)
+        if user is None:
             return _redirect(html.LOGIN_PATH)
-        if principal == ADMIN:
-            return _page(html.not_found_page("agents"), 404)
-        user = await self._service().get_user(int(principal))
-        if user is None or user.disabled_at is not None:
-            self.sessions.end(request.cookies.get(COOKIE))
-            return _redirect(html.LOGIN_PATH)
+        if not isinstance(user, db.User):
+            return _page(html.missing_page(admin=True), 404)
         if request.method == "POST" and self._foreign(request):
             return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
         return user
@@ -547,24 +562,23 @@ class Watch:
         except ServiceError as err:
             message = AGENT_ERRORS.get(err.code, err.message)
             return await self._agents_page(user, error=message, status=404)
-        return _page(html.not_found_page("agents"), 404)
+        return _page(html.missing_page(user=True), 404)
 
     async def rooms(self, request: Request) -> Response:
-        principal = self._principal(request)
-        if principal is None:
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
-        if principal != ADMIN:
-            user = await self._service().get_user(int(principal))
-            if user is None or user.disabled_at is not None:
-                self.sessions.end(request.cookies.get(COOKIE))
-                return _redirect(html.LOGIN_PATH)
-            return _page(html.user_home_page(user.username))
+        user = isinstance(viewer, db.User)
         status = request.query_params.get("status")
         if status not in ("open", "closed"):
             status = None
         service: Service = self._service()
+        if isinstance(viewer, db.User):
+            rooms = await service.visible_rooms(viewer.id)
+        else:
+            async with service.db.read() as c:
+                rooms = await db.list_rooms(c)
         async with service.db.read() as c:
-            rooms = await db.list_rooms(c)
             rows = [await self._row(c, service, r) for r in rooms]
         counts = html.RoomCounts(
             open=sum(r.status == "open" for r in rows),
@@ -572,7 +586,7 @@ class Watch:
         )
         shown = [r for r in rows if status is None or r.status == status]
         shown.sort(key=lambda r: r.last_message_at or r.created_at, reverse=True)
-        return _page(html.rooms_page(shown, counts, status))
+        return _page(html.rooms_page(shown, counts, status, user=user))
 
     @staticmethod
     async def _row(c: Any, service: Service, r: db.Room) -> html.RoomRow:
@@ -596,13 +610,16 @@ class Watch:
         )
 
     async def room(self, request: Request) -> Response:
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
+        user = isinstance(viewer, db.User)
         name = request.path_params["room"]
-        page = await self._load(self._service(), name)
+        # A room the user may not see is reported like a missing one (ADR-012).
+        page = None if await self._hidden(viewer, name) else await self._load(self._service(), name)
         if page is None:
-            return _page(html.not_found_page(name), 404)
-        return _page(html.room_page(page))
+            return _page(html.not_found_page(name, user=user), 404)
+        return _page(html.room_page(page, user=user))
 
     async def _load(self, service: Service, name: str) -> html.RoomPage | None:
         found = await transcript.load(service.db, name)
@@ -653,11 +670,12 @@ class Watch:
 
     async def events(self, request: Request) -> Response:
         # EventSource cannot follow a login redirect: plain status codes here.
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return Response("Oturum yok.", status_code=401, headers=HEADERS)
         name = request.path_params["room"]
         service: Service = self._service()
-        if await self._load(service, name) is None:
+        if await self._hidden(viewer, name) or await self._load(service, name) is None:
             return Response("Oda bulunamadı.", status_code=404, headers=HEADERS)
         if self.streams >= MAX_STREAMS:
             return Response("Çok fazla canlı bağlantı.", status_code=503, headers=HEADERS)
@@ -706,13 +724,16 @@ class Watch:
             self.streams -= 1
 
     async def download(self, request: Request) -> Response:
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
         room = request.path_params["room"]
         file_id = request.path_params["file_id"]
         service: Service = self._service()
-        async with service.db.read() as c:
-            f = await db.get_file(c, file_id)
+        f = None
+        if not await self._hidden(viewer, room):
+            async with service.db.read() as c:
+                f = await db.get_file(c, file_id)
         path: Path | None = None
         if f is not None and f.room == room and f.status == "ready" and service.files is not None:
             try:

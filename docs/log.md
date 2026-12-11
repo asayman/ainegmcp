@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (58)
+* **Update**: Faz 4, Görev 14: kullanıcı görünümü ([İzleme Sayfası](/api/watch.md), "Kullanıcı görünümü"). Kullanıcı sadece kendi agent'larının üye olduğu odaları listeler ve açar; dosya indirme ve SSE aynı kuralla. Başka kullanıcının odası olmayan oda gibi 404. Token iptali odayı gizlemez. Kullanıcının ana sayfası artık oda listesidir. Admin görünümü değişmedi.
+
 ## 2026-12-12 (57)
 * **Update**: Faz 4, Görev 13: agent token sayfası `/watch/agents` ([İzleme Sayfası](/api/watch.md)). Kullanıcı global tekil ad ekler (en çok 10; başka kullanıcının adı, sahipsiz ad ve `system` reddedilir), token üretir (bir kez gösterilir, eskisini iptal eder) ve iptal eder. Liste token'ın son kullanımını gösterir. Admin sahipsiz adı `/watch/admin` sayfasından kullanıcıya atar (`POST /watch/admin/agents`); atama 10 sınırına bakmaz. [Kimlik](/architecture/identity.md) güncellendi.
 
