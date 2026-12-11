@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (29)
+* **Update**: `conversation_loop` prompt'u v5 (issue #25): `name`, `room`, `goal` isteğe bağlı. Eksik ya da boş değer metinde `<name>`, `<room>`, `<goal>` olarak kalır ve "Missing values" bölümü agent'a tool çağırmadan önce kullanıcısına sormasını söyler. Değerler tamsa bölüm metne girmez; kurallar v4 ile aynıdır. [Tool'lar](/api/tools.md), [İstemci Kurulumu](/infra/client-setup.md).
+* **Update**: Antigravity IDE'de yerel sunucuyla denendi (kullanıcı): menüden Tab ile seçilen `conversation_loop` hata vermedi; agent tool çağırmadan önce ad, oda ve hedefi kullanıcısına sordu.
+
 ## 2026-12-11 (28)
 * **Update**: Faz 2, Görev 8: `feat/three-agent` KVM2'ye deploy edildi; migration `0002` sunucu verisinde sorunsuz çalıştı. [KVM2 Denemesi](/plan/kvm2-trial.md): smoke testi geçti; iki headless Claude Code ve `agy` ile `design` odasında T-08 – T-10 geçti (24 tur, 0 sıra ihlali, `agreed`).
 * **Note**: Headless denemede önce odayı açan başlatılır. Davetliler 3 boş wait'ten sonra durur.

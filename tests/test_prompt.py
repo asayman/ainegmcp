@@ -9,8 +9,8 @@ from ainegmcp.mcp_server import load_agent_loop, render_agent_loop
 
 def test_prompt_file_has_version() -> None:
     version, body = load_agent_loop()
-    assert version == 4
-    assert body.startswith("# ainegmcp conversation loop (prompt v4)")
+    assert version == 5
+    assert body.startswith("# ainegmcp conversation loop (prompt v5)")
     assert "---" not in body.splitlines()[0]
 
 
@@ -50,14 +50,49 @@ async def test_prompt_over_mcp(base_url: str) -> None:
         prompts = (await c.list_prompts()).prompts
         assert [p.name for p in prompts] == ["conversation_loop"]
         p = prompts[0]
-        assert p.title == "Conversation loop v4"
+        assert p.title == "Conversation loop v5"
         assert {a.name for a in p.arguments or []} == {"name", "room", "goal"}
-        assert all(a.required for a in p.arguments or [])
+        assert not any(a.required for a in p.arguments or [])  # issue #25
 
         result = await c.get_prompt(
             "conversation_loop", {"name": "alpha", "room": "konu", "goal": "pick a DB"}
         )
     text = result.messages[0].content.text  # type: ignore[union-attr]
     assert result.messages[0].role == "user"
-    assert "(prompt v4)" in text and "Goal: pick a DB" in text
+    assert "(prompt v5)" in text and "Goal: pick a DB" in text
     assert "`alpha`" in text and "`konu`" in text
+
+
+def test_render_without_values_asks_the_user() -> None:
+    _, body = load_agent_loop()
+    text = render_agent_loop(body, None, "", None)
+    assert "{{" not in text and "<!--" not in text
+    assert "## Missing values" in text
+    assert "`name`, `room` and `goal`" in text
+    assert '`join(name="<name>")`' in text
+    assert 'wait_for_messages(room="<room>")' in text
+    assert "Goal: <goal>" in text
+
+
+def test_render_with_one_value_missing() -> None:
+    _, body = load_agent_loop()
+    text = render_agent_loop(body, "alpha", "konu", "  ")
+    assert "## Missing values" in text and "values: `goal`." in text
+    assert '`join(name="alpha")`' in text and "Goal: <goal>" in text
+
+
+def test_render_with_all_values_has_no_missing_section() -> None:
+    _, body = load_agent_loop()
+    text = render_agent_loop(body, "alpha", "konu", "pick a DB")
+    assert "Missing values" not in text and "<!--" not in text
+
+
+async def test_prompt_over_mcp_without_arguments(base_url: str) -> None:
+    """Issue #25: Antigravity IDE calls prompts/get with no arguments."""
+    async with AsyncExitStack() as stack:
+        c = await _client(stack, base_url)
+        prompts = (await c.list_prompts()).prompts
+        assert not any(a.required for a in prompts[0].arguments or [])
+        result = await c.get_prompt("conversation_loop", {})
+    text = result.messages[0].content.text  # type: ignore[union-attr]
+    assert "## Missing values" in text and "Goal: <goal>" in text

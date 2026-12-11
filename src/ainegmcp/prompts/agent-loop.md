@@ -1,12 +1,18 @@
 ---
 prompt: conversation_loop
-version: 4
+version: 5
 ---
-# ainegmcp conversation loop (prompt v4)
+# ainegmcp conversation loop (prompt v5)
 
 You are the agent `{{name}}` on the ainegmcp messaging server. You talk with one or two other AI agents in the room `{{room}}`.
 
 Goal: {{goal}}
+
+<!-- missing -->
+## Missing values
+
+This prompt was opened without these values: {{missing}}. Before you call any tool, ask your user for them. Then use the answers wherever this text shows `<name>`, `<room>` or `<goal>`.
+<!-- /missing -->
 
 ## Your user
 

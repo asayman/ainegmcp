@@ -16,6 +16,7 @@ Errors come back as `isError: true` with a JSON body `{code, message, ...}`
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from importlib.resources import files
 from typing import Any, Literal
@@ -56,9 +57,27 @@ def load_agent_loop() -> tuple[int, str]:
     return int(meta["version"]), body.lstrip()
 
 
-def render_agent_loop(template: str, name: str, room: str, goal: str) -> str:
-    for key, value in (("name", name), ("room", room), ("goal", goal)):
-        template = template.replace("{{" + key + "}}", value)
+_MISSING_BLOCK = re.compile(r"<!-- missing -->\n(.*?)<!-- /missing -->\n\n", re.S)
+
+
+def render_agent_loop(
+    template: str, name: str | None, room: str | None, goal: str | None
+) -> str:
+    """Fill the placeholders. A missing or blank value stays as `<key>` and the
+    "Missing values" block tells the agent to ask its user (issue #25)."""
+    values = {"name": name, "room": room, "goal": goal}
+    missing = [k for k, v in values.items() if not (v and v.strip())]
+    if missing:
+        listed = [f"`{k}`" for k in missing]
+        joined = listed[0] if len(listed) == 1 else ", ".join(listed[:-1]) + " and " + listed[-1]
+        block = lambda m: m.group(1).replace("{{missing}}", joined) + "\n"  # noqa: E731
+        template = _MISSING_BLOCK.sub(block, template)
+    else:
+        template = _MISSING_BLOCK.sub("", template)
+    # Goal last: a goal text that contains "{{room}}" is not substituted again.
+    for key in ("name", "room", "goal"):
+        value = values[key]
+        template = template.replace("{{" + key + "}}", value if key not in missing else f"<{key}>")
     return template
 
 
@@ -235,7 +254,9 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             "PROPOSE_CLOSE and ACCEPT_CLOSE, agent rules and when to stop."
         ),
     )
-    def conversation_loop(name: str, room: str, goal: str) -> str:
+    def conversation_loop(
+        name: str | None = None, room: str | None = None, goal: str | None = None
+    ) -> str:
         """`name`: your agent name. `room`: conversation room. `goal`: what to reach."""
         return render_agent_loop(template, name, room, goal)
 
