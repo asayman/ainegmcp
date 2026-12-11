@@ -72,6 +72,9 @@ class Room:
     created_by: str
     created_at: str
     accepted_by: str | None = None
+    closed_at: str | None = None
+    purged_at: str | None = None
+    turns_at_purge: int | None = None
 
     @property
     def accepted(self) -> list[str]:
@@ -119,6 +122,7 @@ class FileRecord:
     status: str
     text_cache: str | None
     created_at: str
+    warned_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -373,10 +377,15 @@ async def get_room(conn: Conn, name: str) -> Room | None:
 
 
 async def update_room(conn: Conn, name: str, **fields: Any) -> Room:
-    """Set the given columns. Only turn, proposal, status and topic fields are allowed."""
+    """Set the given columns. Only turn, proposal, status and topic fields are allowed.
+
+    Closing a room (`status="closed"`) also stamps `closed_at`.
+    """
     unknown = fields.keys() - _ROOM_UPDATABLE
     if unknown or not fields:
         raise ValueError(f"cannot update room columns: {sorted(unknown) or 'none given'}")
+    if fields.get("status") == "closed":
+        fields = {**fields, "closed_at": utcnow()}  # the retention clock (OQ-006)
     assignments = ", ".join(f"{column} = ?" for column in fields)
     row = await _one(
         conn,
@@ -830,6 +839,66 @@ async def use_ticket(conn: Conn, token_hash: str, kind: str) -> Ticket | None:
         (now, token_hash, kind, now),
     )
     return _ticket(row) if row else None
+
+
+async def files_to_warn(conn: Conn, before: str, after: str) -> list[FileRecord]:
+    """Ready files in open rooms created in [after, before) and not warned yet.
+
+    `after` is the deletion cutoff: older files go in this cleanup round anyway.
+    """
+    rows = await _all(
+        conn,
+        """
+        SELECT f.* FROM files f JOIN rooms r ON r.name = f.room
+        WHERE f.status = 'ready' AND f.warned_at IS NULL AND r.status = 'open'
+          AND f.created_at < ? AND f.created_at >= ?
+        ORDER BY f.room, f.created_at
+        """,
+        (before, after),
+    )
+    return [_file(r) for r in rows]
+
+
+async def mark_files_warned(conn: Conn, file_ids: Iterable[str]) -> None:
+    now = utcnow()
+    await conn.executemany(
+        "UPDATE files SET warned_at = ? WHERE id = ?", [(now, i) for i in file_ids]
+    )
+
+
+async def rooms_closed_before(conn: Conn, before: str) -> list[Room]:
+    """Closed rooms not purged yet whose `closed_at` is older than `before`."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM rooms WHERE status = 'closed' AND purged_at IS NULL "
+        "AND closed_at < ? ORDER BY closed_at",
+        (before,),
+    )
+    return [_room(r) for r in rows]
+
+
+async def purge_room(conn: Conn, room: str) -> list[FileRecord]:
+    """Delete a room's messages, files and tickets; keep the room, members and summary.
+
+    Stamps `purged_at` and keeps the turn count in `turns_at_purge`. Returns
+    the file rows that were removed, so the caller can delete the bytes
+    after commit.
+    """
+    turns = await count_turns(conn, room)
+    files = [
+        _file(r) for r in await _all(conn, "SELECT * FROM files WHERE room = ?", (room,))
+    ]
+    await conn.execute("DELETE FROM messages WHERE room = ?", (room,))
+    await conn.execute(
+        "DELETE FROM transfer_tickets WHERE file_id IN (SELECT id FROM files WHERE room = ?)",
+        (room,),
+    )
+    await conn.execute("DELETE FROM files WHERE room = ?", (room,))
+    await conn.execute(
+        "UPDATE rooms SET purged_at = ?, turns_at_purge = ? WHERE name = ?",
+        (utcnow(), turns, room),
+    )
+    return files
 
 
 async def delete_expired_tickets(conn: Conn) -> int:

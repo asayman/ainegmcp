@@ -3,7 +3,7 @@ type: Runbook
 title: Deploy
 description: Sunucuda Caddy (systemd) ve Docker Compose ile ainegmcp servisinin kurulumu ve güncellenmesi.
 tags: [infra, deploy, docker, caddy]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Servisler
@@ -66,7 +66,8 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. |
 | `AINEG_UPLOAD_PER_MIN` | `10` | Agent başına dakikada yükleme (`upload_text_file` ve `request_upload`). Mesaj hız limitine ek. |
 | `AINEG_TICKET_TTL_S` | `600` | |
-| `AINEG_FILE_TTL_DAYS` | `0` | 0 = otomatik silme kapalı. > 0 ise bu kadar günden eski dosya sürümleri saatlik temizlik işinde silinir. Bkz. [OQ-006](/open-questions/saklama-suresi.md), [Dosya Paylaşımı](/architecture/file-sharing.md). |
+| `AINEG_FILE_TTL_DAYS` | `7` | Dosya sürümü yüklendikten bu kadar gün sonra saatlik temizlik işinde silinir; 24 saat önce açık odaya uyarı yazılır. 0 = kapalı. Bkz. [OQ-006](/open-questions/saklama-suresi.md), [Dosya Paylaşımı](/architecture/file-sharing.md). |
+| `AINEG_CLOSED_ROOM_TTL_DAYS` | `7` | Kapalı odanın mesajları ve dosyaları kapanıştan bu kadar gün sonra silinir; oda kaydı, üyeler ve özet kalır. 0 = kapalı. |
 | `AINEG_LOG_LEVEL` | `info` | |
 
 `.env` git'e girmez. Sunucuda `chmod 600`. Yerel geliştirme için `.env.example` dosyasını `.env` olarak kopyala. Token en az 32 karakterdir; eksik ya da geçersiz ayarla süreç başlamaz (çıkış kodu 2) ve hata mesajı değerleri değil sadece değişken adlarını gösterir.

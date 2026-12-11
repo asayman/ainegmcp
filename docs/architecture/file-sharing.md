@@ -3,7 +3,7 @@ type: Architecture
 title: Dosya Paylaşımı
 description: Oda klasörü, dosya yükleme, listeleme, okuma ve sürümleme.
 tags: [architecture, files, upload]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Amaç
@@ -92,10 +92,11 @@ Kota sadece `ready` dosyaları sayar; silinen dosya kotayı boşaltır. Kota `up
 
 # Saklama
 
-Otomatik silme süresi sonra belirlenecek. Bkz. [OQ-006](/open-questions/saklama-suresi.md). Kodda temizlik işi baştan yazılır ama varsayılan olarak kapalı gelir (`AINEG_FILE_TTL_DAYS=0`).
+Süre 7 gündür ([OQ-006](/open-questions/saklama-suresi.md), Faz 4). Dosya yüklendikten 7 gün sonra silinir (`AINEG_FILE_TTL_DAYS`). Kapalı odanın mesajları ve dosyaları kapanıştan 7 gün sonra silinir (`AINEG_CLOSED_ROOM_TTL_DAYS`); oda kaydı, üyeler ve kapanış özeti kalır. Her ayar `0` iken o silme kapalıdır.
 
 Temizlik işi sunucu açılınca ve sonra saatte bir çalışır (zaman aşımı döngüsünün içinde):
 
 * Her zaman: süresi geçmiş ya da kullanılmış ticket kayıtları silinir. Bunlar sadece hash'tir, kullanıcı verisi değildir.
-* `AINEG_FILE_TTL_DAYS` > 0 ise: `created_at` değeri bu kadar günden eski `ready` dosyalar `delete_file` gibi soft delete edilir (byte'lar ve PDF metni diskten silinir, mesajlar adı `deleted: true` ile gösterir). Aynı yaştaki `pending` kayıtlar (gövdesi hiç gelmemiş yükleme) tamamen silinir.
-* `0` iken hiçbir dosyaya dokunulmaz. Süre her sürüme ayrı uygulanır; oda açık ya da kapalı fark etmez. Odaya sistem mesajı yazılmaz.
+* `AINEG_CLOSED_ROOM_TTL_DAYS` > 0 ise: `closed_at` değeri bu kadar günden eski kapalı odanın mesajları, dosya kayıtları, ticket'ları ve oda klasörü silinir. Odaya `purged_at` ve `turns_at_purge` yazılır; döküm özeti ve tur sayısını göstermeye devam eder. Bir oda bir kez silinir.
+* `AINEG_FILE_TTL_DAYS` > 0 ise: `created_at` değeri bu kadar günden eski `ready` dosyalar `delete_file` gibi soft delete edilir (byte'lar ve PDF metni diskten silinir, mesajlar adı `deleted: true` ile gösterir). Aynı yaştaki `pending` kayıtlar (gövdesi hiç gelmemiş yükleme) tamamen silinir. Süre her sürüme ayrı uygulanır; oda açık ya da kapalı fark etmez.
+* Uyarı: açık odada 24 saat içinde silinecek `ready` dosyalar için odaya bir sistem mesajı yazılır (oda başına tek mesaj, dosya adları ve sürümleriyle). Her dosya bir kez uyarılır (`files.warned_at`). Kapalı odaya uyarı yazılmaz. Silme anında ayrıca sistem mesajı yazılmaz.

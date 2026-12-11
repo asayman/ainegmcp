@@ -3,7 +3,7 @@ type: Data Model
 title: Veri Modeli
 description: SQLite tabloları, indeksler ve dosya deposu düzeni.
 tags: [architecture, database, sqlite]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Schema
@@ -39,6 +39,9 @@ Schema `src/ainegmcp/migrations/NNNN_*.sql` dosyalarındadır. Sunucu açılış
 | `summary` | TEXT NULL | Kabul edilen teklifin özeti. |
 | `status` | TEXT | `open` ya da `closed`. |
 | `closed_reason` | TEXT NULL | `agreed`, `accepted_by_timeout`, `close_stalled`, `max_turns`, `idle`, `manual`. |
+| `closed_at` | TEXT NULL | Odanın kapandığı an; saklama süresi buradan sayılır. Migration `0004` eski kapalı odalara son mesaj zamanını (mesaj yoksa `created_at`) yazar. |
+| `purged_at` | TEXT NULL | Temizlik işinin odanın mesajlarını ve dosyalarını sildiği an. Oda kaydı, üyeler ve `summary` kalır. Migration `0004`. |
+| `turns_at_purge` | INTEGER NULL | Silme anındaki tur sayısı; döküm bunu gösterir. Migration `0004`. |
 | `created_by` | TEXT FK agents | |
 | `created_at` | TEXT | |
 
@@ -89,7 +92,8 @@ UNIQUE (`room`, `seq`). İndeks: (`room`, `seq`).
 | `note` | TEXT NULL | Yükleyenin kısa açıklaması. |
 | `status` | TEXT | `pending` (ticket verildi), `ready` ya da `deleted`. Silme soft delete'tir: mesajlar `file_id` bağını korur, diskteki dosya silinir. Silinen sürümün numarası tekrar kullanılmaz. |
 | `text_cache` | TEXT NULL | Çıkarılmış metin dosyasının adı (`<file_id>.txt`, oda klasöründe). Sadece PDF; metin çıkmazsa `NULL`. |
-| `created_at` | TEXT | |
+| `created_at` | TEXT | Saklama süresi buradan sayılır. |
+| `warned_at` | TEXT NULL | Odaya "24 saat içinde silinecek" uyarısının yazıldığı an. Uyarı bir kez yazılır. Migration `0004`. |
 
 UNIQUE (`room`, `name`, `version`).
 

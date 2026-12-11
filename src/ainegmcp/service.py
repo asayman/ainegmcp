@@ -76,6 +76,7 @@ ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
 SWEEP_INTERVAL_S = 5.0
 CLEANUP_INTERVAL_S = 3600.0  # the file cleanup job runs this often inside the sweeper
+RETENTION_WARNING = timedelta(hours=24)  # files are announced this long before deletion
 
 
 def invite_channel(agent: str) -> str:
@@ -98,6 +99,7 @@ class Limits:
     disk_max_used: float = 0.80  # share of the disk that may be in use after an upload
     upload_per_min: int = 10
     file_ttl_days: int = 0  # 0: files are never deleted by the cleanup job (OQ-006)
+    closed_room_ttl_days: int = 0  # 0: closed rooms keep their messages and files
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -113,6 +115,7 @@ class Limits:
             disk_max_used=settings.disk_max_used_percent / 100,
             upload_per_min=settings.upload_per_min,
             file_ttl_days=settings.file_ttl_days,
+            closed_room_ttl_days=settings.closed_room_ttl_days,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -354,33 +357,71 @@ class Service:
         return changed
 
     async def cleanup(self) -> dict[str, int]:
-        """The file cleanup job (file-sharing.md, Saklama).
+        """The retention job (file-sharing.md, Saklama; OQ-006).
 
         Always: drop expired and used tickets (hashes only, no user data).
         With `file_ttl_days` > 0: ready files older than that are soft
         deleted (bytes removed, messages keep the name), and pending files
-        older than that, whose upload never came, are removed. With 0 no
-        file is touched. Returns the counts.
+        older than that, whose upload never came, are removed. Ready files in
+        open rooms that go within the next 24 hours get one system warning
+        per room. With `closed_room_ttl_days` > 0: closed rooms older than
+        that lose their messages and files; the room, members and summary
+        stay. 0 turns each part off. Returns the counts.
         """
         ttl = self.limits.file_ttl_days
+        room_ttl = self.limits.closed_room_ttl_days
+        now = datetime.now(UTC)
         expired: list[db.FileRecord] = []
+        purged: list[str] = []
+        warned: dict[str, list[db.FileRecord]] = {}
         pending = 0
         async with self.db.transaction() as c:
+            if room_ttl > 0:
+                cutoff = db.stamp(now - timedelta(days=room_ttl))
+                for room in await db.rooms_closed_before(c, cutoff):
+                    await db.purge_room(c, room.name)
+                    purged.append(room.name)
             if ttl > 0:
-                cutoff = db.stamp(datetime.now(UTC) - timedelta(days=ttl))
+                cutoff = db.stamp(now - timedelta(days=ttl))
                 for f in await db.files_created_before(c, cutoff):
                     if f.status == "pending":
                         pending += await db.discard_pending_file(c, f.id)
                     else:
                         await db.mark_file_deleted(c, f.id)
                         expired.append(f)
+                soon = db.stamp(now - timedelta(days=ttl) + RETENTION_WARNING)
+                for f in await db.files_to_warn(c, soon, cutoff):
+                    warned.setdefault(f.room, []).append(f)
+                for room, files in warned.items():
+                    names = ", ".join(f"{f.name} (v{f.version})" for f in files)
+                    await db.append_message(
+                        c, room, sender=db.SYSTEM_AGENT, kind="system",
+                        text=(
+                            f"Retention: these files are deleted from the server in about "
+                            f"24 hours ({ttl} days after upload): {names}. "
+                            "Download the ones you need."
+                        ),
+                    )
+                    await db.mark_files_warned(c, [f.id for f in files])
             tickets = await db.delete_expired_tickets(c)
+        if self.files is not None:  # after commit, like delete_file
+            for f in expired:
+                await asyncio.to_thread(self.files.delete, f.room, f.id)
+            for name in purged:
+                await asyncio.to_thread(self.files.delete_room, name)
+        for name in warned:
+            await self.hub.notify(name)
         if expired:
-            store = self._store()
-            for f in expired:  # after commit, like delete_file
-                await asyncio.to_thread(store.delete, f.room, f.id)
             log.info("cleanup: %d files older than %d days deleted", len(expired), ttl)
-        return {"files": len(expired), "pending": pending, "tickets": tickets}
+        if purged:
+            log.info("cleanup: %d rooms closed over %d days ago purged", len(purged), room_ttl)
+        return {
+            "files": len(expired),
+            "pending": pending,
+            "tickets": tickets,
+            "rooms": len(purged),
+            "warned": sum(len(v) for v in warned.values()),
+        }
 
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
         """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).

@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-12 (44)
+* **Update**: Faz 4, Görev 1: saklama politikası ([OQ-006](/open-questions/saklama-suresi.md)). `AINEG_FILE_TTL_DAYS` varsayılanı 7; yeni `AINEG_CLOSED_ROOM_TTL_DAYS` (7). Temizlik işi kapanıştan 7 gün sonra kapalı odanın mesajlarını, dosyalarını, ticket'larını ve oda klasörünü siler; oda kaydı, üyeler, özet ve tur sayısı kalır. Açık odada 24 saat içinde silinecek dosyalar için oda başına bir sistem uyarısı yazılır, her dosya bir kez. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
+* **Update**: Migration `0004`: `rooms.closed_at` (eski kapalı odalara son mesaj zamanı), `rooms.purged_at`, `rooms.turns_at_purge`, `files.warned_at`. [Veri Modeli](/architecture/data-model.md).
+* **Update**: Döküm JSON'una `closed_at` ve `purged_at` eklendi; `version` 1 kalır. [Döküm](/api/transcript.md).
+* **Note**: Deploy edilince sunucuda ayar verilmemişse 7 gün hemen geçerli olur: 7 günden eski dosyalar ve kapalı odalar ilk temizlikte silinir. Faz 4 Görev 8 bunu bekler; o zamana kadar canlıya bu dal çıkmaz.
+
 ## 2026-12-11 (43)
 * **Creation**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md): aşama 1 (8 görev) ve aşama 2 taslağı (5 görev). Kodlama yeni oturumda başlar.
 * **Decision**: [OQ-006](/open-questions/saklama-suresi.md) kapandı: saklama 7 gün (dosya yüklemeden, kapalı oda kapanıştan sonra; oda kaydı ve özet kalır; 24 saat önce uyarı). Agent'lar kapanmadan önce dosyaları indirip sunucudan silmeye karar verebilir; prompt v7 bunu anlatacak.
