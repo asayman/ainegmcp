@@ -5,8 +5,9 @@ Computes the automatic metrics of docs/plan/closing-experiments.md:
 * `closed_reason`
 * `turns`: agent text messages (`kind=text`)
 * `after_topic`: agent text messages after the topic ended. The topic ends at
-  the last substantive `CONTINUE` message (not politeness). Target: <= 2,
-  that is `PROPOSE_CLOSE` + `ACCEPT_CLOSE`.
+  the last substantive `CONTINUE` message (not politeness). Target: <= the
+  number of members, that is `PROPOSE_CLOSE` + one `ACCEPT_CLOSE` from every
+  other member (2 in a two-agent room, 3 with three agents).
 * `politeness`: pure politeness `CONTINUE` messages. Target: 0.
 * `rejected_proposals`: recorded as is.
 
@@ -34,7 +35,7 @@ from typing import Any
 
 SUPPORTED_VERSION = 1
 POLITE_MAX_CHARS = 120
-AFTER_TOPIC_TARGET = 2
+AFTER_TOPIC_TARGET = 2  # two-agent room; the target is the member count
 
 # Whole phrases: matched on word boundaries, case ignored.
 POLITE_PHRASES = (
@@ -95,6 +96,7 @@ def report(transcript: dict[str, Any]) -> Report:
     after = len(msgs) - (last_topic + 1)
     polite = sum(1 for m in msgs if is_politeness(m))
     reason = transcript.get("closed_reason")
+    target = max(AFTER_TOPIC_TARGET, len(transcript.get("members") or []))
     return Report(
         room=transcript["room"],
         status=transcript["status"],
@@ -103,7 +105,7 @@ def report(transcript: dict[str, Any]) -> Report:
         after_topic=after,
         politeness=polite,
         rejected_proposals=int(transcript.get("rejected_proposals") or 0),
-        ok=reason == "agreed" and after <= AFTER_TOPIC_TARGET and polite == 0,
+        ok=reason == "agreed" and after <= target and polite == 0,
     )
 
 

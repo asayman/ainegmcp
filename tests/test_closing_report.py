@@ -34,6 +34,16 @@ def test_clean_close_meets_targets() -> None:
     assert (r.turns, r.after_topic, r.politeness, r.ok) == (6, 2, 0, True)
 
 
+def test_after_topic_target_follows_member_count() -> None:
+    """Three agents: propose + two accepts is a clean close; two members: not."""
+    t = _sample()
+    t["messages"] = [m for m in t["messages"] if m["seq"] not in (6, 7)]  # propose, counter, accept
+    t["rejected_proposals"] = 0
+    assert cr.report(t).after_topic == 3
+    assert cr.report({**t, "members": ["a", "b"]}).ok is False
+    assert cr.report({**t, "members": ["a", "b", "c"]}).ok is True
+
+
 @pytest.mark.parametrize(
     ("text", "intent", "polite"),
     [

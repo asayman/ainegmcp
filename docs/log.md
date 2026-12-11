@@ -8,6 +8,7 @@
   * Bir ya da iki diğer agent. Gösterme satırı `<sender> → <to>: <text>`; `to` yoksa `all`.
   * Üç üyeli odada her `CONTINUE` ve `PROPOSE_CLOSE` mesajında `to` verilir: sorulan agent ya da cevabı beklenen gönderen. Başka agent'a yazılmış mesaja cevap verilmez.
   * `ACCEPT_CLOSE` sonrası oda açık kalırsa döngü sürer; oda diğer tüm üyelerin kabulüyle kapanır.
+* **Update**: Faz 2, Görev 7: `tests/test_integration_three.py`, MCP üzerinden üç sanal agent `to` ile konuşur ve tüm kabullerle kapanır (biri teklif düşürür). `scripts/closing_report.py`: "konu bittikten sonraki mesaj" hedefi üye sayısıdır (iki agent'ta 2, üçte 3). [Kapanış Denemeleri](/plan/closing-experiments.md) güncellendi.
 
 ## 2026-12-11 (26)
 * **Decision**: [OQ-002](/open-questions/uc-agent-sira.md) kapandı (kullanıcı kararı). Üç agent'lı odada sırayı mesajın `to` alanı belirler; `to` yoksa sıra üye sırasıyla döner. Oda teklif sahibi dışındaki tüm üyelerin `ACCEPT_CLOSE` vermesiyle kapanır. Konuşma odası Faz 2'de en fazla 3 üyelidir.
