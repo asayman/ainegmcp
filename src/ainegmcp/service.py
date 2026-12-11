@@ -257,6 +257,7 @@ class Service:
         self._disk_usage = disk_usage
         self._clock = clock
         self._last_cleanup: float | None = None
+        self.last_cleanup_at: str | None = None  # UTC time of the last finished cleanup
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
@@ -404,6 +405,7 @@ class Service:
                     )
                     await db.mark_files_warned(c, [f.id for f in files])
             tickets = await db.delete_expired_tickets(c)
+        self.last_cleanup_at = db.utcnow()
         if self.files is not None:  # after commit, like delete_file
             for f in expired:
                 await asyncio.to_thread(self.files.delete, f.room, f.id)
@@ -422,6 +424,27 @@ class Service:
             "rooms": len(purged),
             "warned": sum(len(v) for v in warned.values()),
         }
+
+    async def metrics(self) -> dict[str, Any]:
+        """Server counts for `GET /metrics` (admin only). No message text, no names."""
+        since = db.stamp(datetime.now(UTC) - timedelta(hours=24))
+        async with self.db.read() as c:
+            out = await db.metric_counts(c, since)
+            agents = await db.list_agents(c)
+        out["agents"]["online"] = sum(1 for a in agents if self._online(a))
+        disk: dict[str, Any] | None = None
+        if self.files is not None:
+            total, used = await asyncio.to_thread(self._disk_usage, self.files.root)
+            disk = {
+                "total_bytes": total,
+                "used_bytes": used,
+                "used_percent": round(100 * used / total, 1) if total else None,
+                "max_used_percent": round(100 * self.limits.disk_max_used),
+            }
+        out["disk"] = disk
+        out["last_cleanup_at"] = self.last_cleanup_at
+        out["generated_at"] = db.utcnow()
+        return out
 
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
         """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).
@@ -545,6 +568,12 @@ class Service:
             await db.set_agent_session(c, agent.name, None)
         return {"name": agent.name, "left": True}
 
+    def _online(self, a: db.Agent) -> bool:
+        """Bound to a session and waiting now or seen within ONLINE_S."""
+        return a.session_id is not None and (
+            self._waiting[a.name] > 0 or _age_s(a.last_seen) < ONLINE_S
+        )
+
     async def list_agents(self, session_id: str) -> list[dict[str, Any]]:
         async with self.db.transaction() as c:
             await self._current(c, session_id)
@@ -553,8 +582,7 @@ class Service:
             {
                 "name": a.name,
                 "about": a.about,
-                "online": a.session_id is not None
-                and (self._waiting[a.name] > 0 or _age_s(a.last_seen) < ONLINE_S),
+                "online": self._online(a),
                 "last_seen": a.last_seen,
             }
             for a in agents

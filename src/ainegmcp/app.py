@@ -13,8 +13,8 @@ See docs/decisions/adr-010-session-protocol.md.
 Auth: `BearerAuth` checks the shared access token on every HTTP request
 except `/healthz`. It is the outermost middleware, so a request without the
 token gets 401 before any MCP handling (docs/architecture/transport.md).
-`/transcript/` paths take the admin token instead; the access token gets 403.
-Without `AINEG_ADMIN_TOKEN` the transcript route is not mounted (404).
+`/transcript/` paths and `/metrics` take the admin token instead; the access
+token gets 403. Without `AINEG_ADMIN_TOKEN` these routes are not mounted (404).
 
 File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
 `GET /files/down/{ticket}` sends a file to the shell `curl` of `read_file` or
@@ -61,6 +61,11 @@ AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
 TICKET_PREFIXES = ("/files/up/", "/files/down/")  # the ticket is the credential
 ADMIN_PREFIX = "/transcript/"
+METRICS_PATH = "/metrics"
+
+
+def is_admin_path(path: str) -> bool:
+    return path.startswith(ADMIN_PREFIX) or path == METRICS_PATH
 
 
 _TICKET_PATH_RE = re.compile(r"^(/files/(?:up|down)/)[^/?#]+")
@@ -100,7 +105,7 @@ class BearerAuth:
 
     Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
     Paths in `public_paths` need no token. Non-HTTP scopes (lifespan) pass.
-    With an admin token, paths under `ADMIN_PREFIX` take only that token
+    With an admin token, admin paths (`is_admin_path`) take only that token
     (access token: 403); every other path takes only the access token.
     """
 
@@ -125,7 +130,7 @@ class BearerAuth:
             await self.app(scope, receive, send)
             return
         credentials = self._credentials(scope)
-        if self.admin_token is not None and scope["path"].startswith(ADMIN_PREFIX):
+        if self.admin_token is not None and is_admin_path(scope["path"]):
             if _matches(credentials, self.admin_token):
                 await self.app(scope, receive, send)
                 return
@@ -288,6 +293,13 @@ def _transcript_route(runtime: Runtime) -> Any:
     return transcript_view
 
 
+def _metrics_route(runtime: Runtime) -> Any:
+    async def metrics(_: Request) -> Response:
+        return JSONResponse(await runtime.get_service().metrics(), headers=NO_STORE)
+
+    return metrics
+
+
 FILE_ERROR_STATUS = {
     "TICKET_INVALID": 410,
     "SIZE_MISMATCH": 400,
@@ -347,6 +359,7 @@ def create_app(settings: Settings) -> Starlette:
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
+        mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         json_response=False,  # SSE: sse-starlette pings every 15 s during long waits

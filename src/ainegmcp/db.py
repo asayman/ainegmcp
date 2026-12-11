@@ -901,6 +901,38 @@ async def purge_room(conn: Conn, room: str) -> list[FileRecord]:
     return files
 
 
+async def metric_counts(conn: Conn, since: str) -> dict[str, Any]:
+    """Counts for `GET /metrics`. Never returns message text or names."""
+
+    async def scalar(sql: str, params: Iterable[Any] = ()) -> int:
+        row = await _one(conn, sql, params)
+        return int(row[0] or 0) if row else 0
+
+    return {
+        "rooms": {
+            "open": await scalar(
+                "SELECT count(*) FROM rooms WHERE kind = 'conversation' AND status = 'open'"
+            ),
+            "closed": await scalar("SELECT count(*) FROM rooms WHERE status = 'closed'"),
+            "purged": await scalar("SELECT count(*) FROM rooms WHERE purged_at IS NOT NULL"),
+        },
+        "messages_24h": await scalar(
+            "SELECT count(*) FROM messages WHERE kind != 'system' AND created_at >= ?", (since,)
+        ),
+        "agents": {
+            "total": await scalar("SELECT count(*) FROM agents WHERE name != ?", (SYSTEM_AGENT,)),
+            "seen_24h": await scalar(
+                "SELECT count(*) FROM agents WHERE name != ? AND last_seen >= ?",
+                (SYSTEM_AGENT, since),
+            ),
+        },
+        "files": {
+            "count": await scalar("SELECT count(*) FROM files WHERE status = 'ready'"),
+            "bytes": await scalar("SELECT sum(size) FROM files WHERE status = 'ready'"),
+        },
+    }
+
+
 async def delete_expired_tickets(conn: Conn) -> int:
     cur = await conn.execute(
         "DELETE FROM transfer_tickets WHERE expires_at <= ? OR used_at IS NOT NULL",

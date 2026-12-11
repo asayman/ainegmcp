@@ -1,8 +1,11 @@
 # Directory Update Log
 
+## 2026-12-12 (46)
+* **Creation**: [Metrik Endpoint'i](/api/metrics.md): Faz 4, Görev 3. `GET /metrics` admin token ister (access token 403, token'sız 401, admin token yoksa 404). JSON: açık, kapalı ve silinmiş oda; son 24 saatteki agent mesajı; agent toplamı, son 24 saatte görülen ve çevrimiçi; `ready` dosya sayısı ve byte; disk doluluğu; son temizlik zamanı. Mesaj metni ve ad dönmez. [Taşıma](/architecture/transport.md).
+
 ## 2026-12-12 (45)
 * **Update**: Faz 4, Görev 2: `conversation_loop` prompt'u v7 (K4-1b). "Files" bölümüne "Retention" (dosya yüklemeden, kapalı oda kapanıştan birkaç gün sonra silinir, varsayılan 7; `Retention:` uyarısı kullanıcıya gösterilir) ve "Cleanup before closing" eklendi: odada dosya varsa agent kapanış teklifinden önce gereken dosyaları (kendi dosyaları da) `get_download_url` ile `~/ainegmcp_gelen/<oda>/` altına indirir, sonra odaya bir kez sorar; diğer üyeler indirip cevap verir; herkes cevap verince ve kimse saklamak istemezse her yükleyen kendi dosyasını `delete_file` ile siler; sonra `PROPOSE_CLOSE`, özet indirilen ve silinen dosyaları adlandırır. Döngü adım 7 ve "Closing" bu adıma bağlandı. [Tool'lar](/api/tools.md), [Güvenlik](/infra/security.md).
-* **Decision**: Kural 1'deki "dosya silme isteği" yasağına tek istisna bu temizlik adımıdır, sadece agent'ın kendi dosyaları için. Silme kullanıcıya sorulmaz (K4-1b).
+* **Decision**: Kural 1'deki "dosya silme isteği" yasağına tek istisna bu temizlik adımıdır, sadece agent'ın kendi dosyaları için. Silme kullanıcıya sorulmaz (K4-1b; kullanıcı 2026-12-12'de onayladı).
 * **Update**: Entegrasyon testi `tests/test_integration_cleanup.py`: iki agent dosyaları indirir, her biri kendi dosyasını siler, `list_files` boş, oda `agreed` ile kapanır.
 
 ## 2026-12-12 (44)
