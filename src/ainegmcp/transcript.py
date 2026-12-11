@@ -5,12 +5,16 @@
 (docs/architecture/conversation-protocol.md). The JSON form is the input of
 `scripts/closing_report.py` (docs/plan/closing-experiments.md).
 
+File messages and attachments are shown with name, version and size
+(Phase 3). The JSON keeps `file_id` and the `attachments` id list as they
+were and adds `file` and `attachment_files`, so `version` stays 1.
+
 Access control lives in `app.BearerAuth`: only the admin token reaches here.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ainegmcp import db
@@ -25,6 +29,7 @@ class Transcript:
     members: list[str]
     turns: int
     messages: list[db.Message]
+    files: dict[str, db.FileRecord] = field(default_factory=dict)
 
 
 async def load(database: Database, room: str) -> Transcript | None:
@@ -35,10 +40,25 @@ async def load(database: Database, room: str) -> Transcript | None:
         members = [m.agent for m in await db.list_members(c, room)]
         turns = await db.count_turns(c, room)
         messages = await db.all_messages(c, room)
-    return Transcript(found, members, turns, messages)
+        ids = [m.file_id for m in messages if m.file_id is not None]
+        ids += [i for m in messages for i in m.attachments or ()]
+        files = await db.files_by_ids(c, ids)
+    return Transcript(found, members, turns, messages, files)
 
 
-def _message(m: db.Message) -> dict[str, Any]:
+def _file(file_id: str, files: dict[str, db.FileRecord]) -> dict[str, Any]:
+    f = files.get(file_id)
+    if f is None:
+        return {"id": file_id}
+    out: dict[str, Any] = {
+        "id": f.id, "name": f.name, "version": f.version, "size": f.size, "mime": f.mime,
+    }
+    if f.status == "deleted":
+        out["deleted"] = True
+    return out
+
+
+def _message(m: db.Message, files: dict[str, db.FileRecord]) -> dict[str, Any]:
     out: dict[str, Any] = {
         "seq": m.seq,
         "kind": m.kind,
@@ -53,8 +73,10 @@ def _message(m: db.Message) -> dict[str, Any]:
         out["summary"] = m.summary
     if m.file_id is not None:
         out["file_id"] = m.file_id
+        out["file"] = _file(m.file_id, files)
     if m.attachments:
         out["attachments"] = m.attachments
+        out["attachment_files"] = [_file(i, files) for i in m.attachments]
     return out
 
 
@@ -77,7 +99,7 @@ def to_json(t: Transcript) -> dict[str, Any]:
         "open_proposal_seq": r.open_proposal_seq,
         "accepted_by": r.accepted,
         "turn_holder": r.turn_holder,
-        "messages": [_message(m) for m in t.messages],
+        "messages": [_message(m, t.files) for m in t.messages],
     }
 
 
@@ -88,6 +110,29 @@ def _quote(text: str) -> str:
 
 def _inline(text: str) -> str:
     return " ".join(text.split())
+
+
+def _size(n: int | None) -> str:
+    if n is None:
+        return "? B"
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 * 1024:
+        return f"{n / 1024:.1f} KB"
+    return f"{n / (1024 * 1024):.1f} MB"
+
+
+def _file_line(file_id: str, files: dict[str, db.FileRecord]) -> str:
+    """`name` vN (size, mime[, deleted]). File names cannot hold a backtick."""
+    f = files.get(file_id)
+    if f is None:
+        return f"`{file_id}` (unknown)"
+    extra = [_size(f.size)]
+    if f.mime:
+        extra.append(f.mime)
+    if f.status == "deleted":
+        extra.append("deleted")
+    return f"`{f.name}` v{f.version} ({', '.join(extra)})"
 
 
 def to_markdown(t: Transcript) -> str:
@@ -127,5 +172,8 @@ def to_markdown(t: Transcript) -> str:
         if m.kind == "text" and m.summary:
             lines += ["", "Proposed summary:", "", _quote(m.summary)]
         if m.file_id is not None:
-            lines += ["", f"File: `{m.file_id}`"]
+            lines += ["", f"File: {_file_line(m.file_id, t.files)}"]
+        if m.attachments:
+            names = ", ".join(_file_line(i, t.files) for i in m.attachments)
+            lines += ["", f"Attachments: {names}"]
     return "\n".join(lines) + "\n"

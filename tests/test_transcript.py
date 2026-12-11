@@ -102,3 +102,37 @@ async def test_markdown_shows_summary_first(admin_url: str) -> None:
 async def test_open_room_has_no_summary(admin_url: str) -> None:
     md = (await _get(admin_url, "/transcript/lobby", ADMIN)).text
     assert "- Status: open" in md and "> (no summary)" in md
+
+
+async def test_transcript_shows_files_and_attachments(admin_url: str) -> None:
+    """Phase 3, task 8: file messages and attachments with name, version and size."""
+    async with AsyncExitStack() as stack:
+        a = await client(stack, admin_url)
+        b = await client(stack, admin_url)
+        await ok(a, "join", name="alpha")
+        await ok(b, "join", name="beta")
+        await ok(a, "create_room", name="konu", members=["beta"], topic="t")
+        await ok(a, "upload_text_file", room="konu", name="plan_v1.md", content="x" * 2048,
+                  note="draft")
+        await ok(a, "upload_text_file", room="konu", name="plan_v1.md", content="short")
+        await ok(a, "send_message", room="konu", text="see", attachments=["plan_v1.md"])
+        await ok(a, "delete_file", room="konu", name="plan_v1.md", version=1)
+
+    t = (await _get(admin_url, "/transcript/konu?format=json", ADMIN)).json()
+    assert t["version"] == 1
+    files = [m for m in t["messages"] if m["kind"] == "file"]
+    assert files[0]["file"] == {
+        "id": files[0]["file_id"], "name": "plan_v1.md", "version": 1, "size": 2048,
+        "mime": "text/plain", "deleted": True,
+    }
+    assert (files[1]["file"]["version"], files[1]["file"]["size"]) == (2, 5)
+    attached = next(m for m in t["messages"] if m.get("attachments"))
+    assert attached["attachments"] == [files[1]["file_id"]]
+    assert attached["attachment_files"] == [files[1]["file"]]
+
+    md = (await _get(admin_url, "/transcript/konu", ADMIN)).text
+    assert "File: `plan_v1.md` v1 (2.0 KB, text/plain, deleted)" in md
+    assert "File: `plan_v1.md` v2 (5 B, text/plain)" in md
+    assert "Attachments: `plan_v1.md` v2 (5 B, text/plain)" in md
+    assert "> draft" in md
+    assert "alpha deleted plan_v1.md (version 1)." in md

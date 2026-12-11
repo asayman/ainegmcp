@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (39)
+* **Update**: Faz 3, Görev 8: döküm dosya mesajlarını ve ekleri ad, sürüm, boyut ve MIME ile gösterir; silinmiş dosya `deleted` işaretlidir. JSON'a `file` ve `attachment_files` eklendi; `file_id` ve `attachments` aynı kaldı. [Döküm](/api/transcript.md).
+* **Decision**: Döküm `version` 1 kalır: var olan alan değişmedi, sadece alan eklendi. `scripts/closing_report.py` eski dökümleri okumaya devam eder.
+
 ## 2026-12-11 (38)
 * **Update**: Faz 3, Görev 7: temizlik işi. Sunucu açılınca ve saatte bir çalışır. `AINEG_FILE_TTL_DAYS` > 0 ise o kadar günden eski `ready` sürümler soft delete edilir (byte'lar silinir, mesajlar adı `deleted` gösterir) ve aynı yaştaki `pending` kayıtlar silinir. `0` (varsayılan) iken hiçbir dosyaya dokunulmaz. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
 * **Decision**: Süresi geçmiş ve kullanılmış ticket kayıtları ayar ne olursa olsun silinir: sadece hash'tir, dosya değildir.
