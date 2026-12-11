@@ -1,5 +1,14 @@
 # Directory Update Log
 
+## 2026-12-11 (27)
+* **Update**: Faz 2, Görev 1 – 5 kodlandı ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Migration `0002`: `messages.to_agent`, `members.position` (üye sırası), `rooms.accepted_by` (açık teklifi kabul edenler). `send_message` `to` alır; `create_room` 2 – 3 üye; yeni `invite` tool'u (sadece odayı açan). Döküm `to` ve `accepted_by` gösterir; döküm `version` 1 kalır (alan eklemek sürümü artırmaz).
+* **Update**: [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Döküm](/api/transcript.md), [Veri Modeli](/architecture/data-model.md).
+* **Decision**: Kabuller mesajlardan değil odadaki `accepted_by` alanından okunur. Sebep: teklife susan agent mesaj yazmadan kabul etmiş sayılır.
+* **Update**: `conversation_loop` prompt'u v4 (`src/ainegmcp/prompts/agent-loop.md`):
+  * Bir ya da iki diğer agent. Gösterme satırı `<sender> → <to>: <text>`; `to` yoksa `all`.
+  * Üç üyeli odada her `CONTINUE` ve `PROPOSE_CLOSE` mesajında `to` verilir: sorulan agent ya da cevabı beklenen gönderen. Başka agent'a yazılmış mesaja cevap verilmez.
+  * `ACCEPT_CLOSE` sonrası oda açık kalırsa döngü sürer; oda diğer tüm üyelerin kabulüyle kapanır.
+
 ## 2026-12-11 (26)
 * **Decision**: [OQ-002](/open-questions/uc-agent-sira.md) kapandı (kullanıcı kararı). Üç agent'lı odada sırayı mesajın `to` alanı belirler; `to` yoksa sıra üye sırasıyla döner. Oda teklif sahibi dışındaki tüm üyelerin `ACCEPT_CLOSE` vermesiyle kapanır. Konuşma odası Faz 2'de en fazla 3 üyelidir.
 * **Creation**: [ADR-011 Üç Agent Sıra Kuralı](/decisions/adr-011-multi-agent-turn.md), [Faz 2 İş Listesi](/plan/phase-2-tasks.md).
