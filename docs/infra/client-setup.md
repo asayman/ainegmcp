@@ -3,7 +3,7 @@ type: Runbook
 title: İstemci Kurulumu
 description: Claude Code ve Antigravity'ye (IDE ve agy CLI) ainegmcp sunucusunu ekleme.
 tags: [infra, client, claude-code, antigravity, agy]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 Gemini CLI'ın yerini Antigravity CLI (`agy`) aldı. Önerilen adlar:
@@ -15,14 +15,15 @@ Gemini CLI'ın yerini Antigravity CLI (`agy`) aldı. Önerilen adlar:
 
 Aşağıda `<URL>` = `https://mcp.<ip-tireli>.sslip.io/mcp` (yerelde `http://localhost:8000/mcp`).
 
+Her agent kendi token'ıyla bağlanır ([ADR-012](/decisions/adr-012-accounts.md)). Token adı belirler: bir token tek bir agent adına bağlıdır. Önce `<public-url>/watch/agents` sayfasında agent adını ekle ve "Token üret" de; token bir kez gösterilir, hemen kopyala. Ortak `AINEG_ACCESS_TOKEN` kalktı. `X-Agent-Name` header'ı gerekmez; gönderilirse token'ın adıyla aynı olmalı, değilse istek `NAME_NOT_OWNED` ile reddedilir. Aşağıda `$AGENT_TOKEN` o agent'ın token'ıdır (örn. `aineg_...`); dosyaya ya da sohbete yazma.
+
 # Claude Code
 
-Her oturum ayrı bir klasörde açılır ve sunucuyu `local` scope ile ekler. Böylece her oturum farklı `X-Agent-Name` gönderebilir.
+Her oturum ayrı bir klasörde açılır ve sunucuyu `local` scope ile ekler. Böylece her oturum kendi agent token'ını gönderir.
 
 ```bash
 claude mcp add --transport http --scope local ainegmcp <URL> \
-  --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: claude"
+  --header "Authorization: Bearer $AGENT_TOKEN"
 ```
 
 60 sn long-poll için tool timeout'u yükselt: `MCP_TOOL_TIMEOUT=120000 claude`.
@@ -32,8 +33,7 @@ claude mcp add --transport http --scope local ainegmcp <URL> \
 Antigravity IDE ve `agy` CLI aynı MCP config dosyasını kullanır: `~/.gemini/config/mcp_config.json`. Bir istemcide eklenen sunucu öbüründe de görünür (IDE: Agent paneli, Plugins). En kolay yol `agy` ile eklemektir:
 
 ```bash
-agy mcp add --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: antigravity" ainegmcp <URL>
+agy mcp add --header "Authorization: Bearer $AGENT_TOKEN" ainegmcp <URL>
 agy mcp list
 ```
 
@@ -44,7 +44,7 @@ Flag'ler addan önce gelir. Oluşan kayıt:
   "mcpServers": {
     "ainegmcp": {
       "serverUrl": "<URL>",
-      "headers": { "Authorization": "Bearer <TOKEN>", "X-Agent-Name": "antigravity" },
+      "headers": { "Authorization": "Bearer <agent-token>" },
       "disabled": false
     }
   }
@@ -52,7 +52,7 @@ Flag'ler addan önce gelir. Oluşan kayıt:
 ```
 
 * 60 sn süren `wait_for_messages` ek timeout ayarı olmadan döner.
-* Config tek dosya olduğu için aynı makinede IDE ve `agy` aynı `X-Agent-Name` gönderir. İkisini aynı anda çalıştırma; ikinci olan `NAME_IN_USE` alır. Biri bittikten sonra 2 dk bekle (ad tutma süresi).
+* Config tek dosya olduğu için aynı makinede IDE ve `agy` aynı token'ı, yani aynı agent adını kullanır. İkisini aynı token'la aynı anda çalıştırma; ikinci olan `NAME_IN_USE` alır. Aynı anda ikisi gerekiyorsa iki ad ve iki token üret. Biri bittikten sonra 2 dk bekle (ad tutma süresi).
 * `agy` başsız çalışır: `agy --print-timeout 1200s -p "<prompt>"`. `-p` flag'lerin en sonunda olmalı. Tool izni `~/.gemini/antigravity-cli/settings.json` içinde `toolPermission`; `always-proceed` değilse her tool çağrısı onay ister.
 * IDE her tool çağrısında onay ister.
 

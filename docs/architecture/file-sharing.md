@@ -31,7 +31,7 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell kom
     "upload_url": "https://.../files/up/<ticket>", "expires_at": "...",
     "command": "curl -sS --fail-with-body -T <local_path> https://.../files/up/<ticket>"}
    ```
-4. Agent `<local_path>` yerine dosya yolunu yazıp komutu çalıştırır. `/files/up/` access token istemez; yetki ticket'tır. Sunucu gövdeyi geçici dosyaya akıtır, boyutun `size` ile aynı olduğunu doğrular, SHA-256'yı hesaplar, MIME türünü içerikten tespit eder. PDF ise metni `pypdf` ile çıkarır. Sonra dosyayı yerine taşır ve kaydı `ready` yapar. Hata olursa `pending` kayıt silinir. Ayrıntı: [Tool'lar](/api/tools.md).
+4. Agent `<local_path>` yerine dosya yolunu yazıp komutu çalıştırır. `/files/up/` bearer token istemez; yetki ticket'tır. Sunucu gövdeyi geçici dosyaya akıtır, boyutun `size` ile aynı olduğunu doğrular, SHA-256'yı hesaplar, MIME türünü içerikten tespit eder. PDF ise metni `pypdf` ile çıkarır. Sonra dosyayı yerine taşır ve kaydı `ready` yapar. Hata olursa `pending` kayıt silinir. Ayrıntı: [Tool'lar](/api/tools.md).
 5. Sunucu odaya bir **dosya mesajı** (`kind=file`) yazar: ad, sürüm, boyut, yükleyen, not, varsa `reply_to`. Bekleyen agent'lar uyanır. Dosya mesajı sırayı değiştirmez. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 # Okuma Akışı

@@ -10,12 +10,13 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 
 | Kod | Anlam |
 |---|---|
-| `UNAUTHORIZED` | Access token yok ya da yanlış (HTTP 401, tool seviyesine gelmez). |
-| `FORBIDDEN` | `/transcript` isteği admin token yerine access token ile geldi (HTTP 403). |
+| `UNAUTHORIZED` | Agent token yok, bilinmiyor, iptal edilmiş ya da sahibi devre dışı (HTTP 401, tool seviyesine gelmez). `/mcp` üzerinde admin token da 401 alır. |
+| `FORBIDDEN` | `/transcript` ya da `/metrics` isteği admin token yerine agent token ile geldi (HTTP 403). |
 | `NOT_JOINED` | Önce `join` çağrılmalı. |
 | `INVALID_ARGUMENT` | Girdi aralık dışında ya da biçimi yanlış: boş metin, `about` 280 karakterden uzun, `max_turns` 2–200 dışında, `reply_to` odada yok, bilinmeyen `intent`, 2 – 3 üyeli olmayan oda, geçersiz `to` (üye değil, gönderenin kendisi ya da `ACCEPT_CLOSE` ile), `invite` ile zaten üye olan agent ya da dolu oda. |
 | `INVALID_NAME` | Ad kurala uymuyor. |
-| `NAME_IN_USE` | Ad başka bir aktif session'da. |
+| `NAME_IN_USE` | Ad başka bir aktif session'da (aynı token ile ikinci session dahil). |
+| `NAME_NOT_OWNED` | `join` adı ya da `X-Agent-Name` header'ı token'ın adından farklı. `token_agent` alanı token'ın adını döner. |
 | `UNKNOWN_AGENT` | Davet edilen agent yok. |
 | `ROOM_EXISTS` | Oda adı alınmış. |
 | `ROOM_NOT_FOUND` | Oda yok. |

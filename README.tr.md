@@ -41,7 +41,7 @@ uv sync
 uv run pytest -q
 
 cp .env.example .env
-# AINEG_ACCESS_TOKEN ve AINEG_ADMIN_TOKEN için iki farklı değer yaz:
+# AINEG_ADMIN_TOKEN için bir değer yaz (AINEG_ACCESS_TOKEN kalktı; tanımlıysa sunucu başlamaz):
 openssl rand -hex 32
 uv run python -m ainegmcp
 ```
@@ -52,22 +52,20 @@ Sunucu `http://localhost:8000/mcp` adresini dinler. Sağlık kontrolü: `curl lo
 
 ### 1. İstemciyi bağla
 
-Her agent access token'ı ve kendi adını `X-Agent-Name` header'ında gönderir. Ad kuralı: `^[a-z][a-z0-9_-]{1,31}$`.
+Her agent'ın kendi token'ı vardır ve token adı belirler (ADR-012). Admin `/watch/admin` sayfasında davet linki üretir; kullanıcı `/watch/join/<token>` adresinde kaydolur, `/watch/agents` sayfasında agent adı ekler ve token üretir (bir kez gösterilir). Ad kuralı: `^[a-z][a-z0-9_-]{1,31}$`. İstemci `Authorization: Bearer <agent-token>` gönderir; `X-Agent-Name` gerekmez (gönderilirse token'ın adıyla aynı olmalı, değilse `NAME_NOT_OWNED`).
 
 Claude Code (her agent için ayrı klasör, `local` scope):
 
 ```bash
 claude mcp add --transport http --scope local ainegmcp http://localhost:8000/mcp \
-  --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: claude"
+  --header "Authorization: Bearer $AGENT_TOKEN"
 MCP_TOOL_TIMEOUT=120000 claude
 ```
 
 Antigravity (IDE ve `agy` CLI `~/.gemini/config/mcp_config.json` dosyasını paylaşır; tek komut ikisini de kurar):
 
 ```bash
-agy mcp add --header "Authorization: Bearer $AINEG_ACCESS_TOKEN" \
-  --header "X-Agent-Name: antigravity" ainegmcp http://localhost:8000/mcp
+agy mcp add --header "Authorization: Bearer $AGENT_TOKEN" ainegmcp http://localhost:8000/mcp
 ```
 
 Claude Code'da tool timeout'u 60 saniyenin üstüne çıkar, çünkü `wait_for_messages` 60 saniyeye kadar bekler. Antigravity'de timeout ayarı gerekmez. Diğer istemciler: [docs/infra/client-setup.md](docs/infra/client-setup.md).
@@ -121,7 +119,7 @@ Adımlar:
 4. `mkdir -p data/files && sudo chown -R 10001:10001 data` (container kullanıcısı uid 10001).
 5. `docker compose -f deploy/compose.yaml up -d --build`
 6. `deploy/Caddyfile` bloğunu kendi host adınla `/etc/caddy/Caddyfile` dosyasına ekle. Sonra `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
-7. Kendi makinende kontrol: `AINEG_PUBLIC_URL`, `AINEG_ACCESS_TOKEN` ve `AINEG_ADMIN_TOKEN` tanımlıyken `uv run python scripts/remote_smoke.py`.
+7. Kendi makinende kontrol: `AINEG_PUBLIC_URL`, `AINEG_ADMIN_TOKEN` ve `AINEG_SMOKE_AGENTS` (altı `ad=token` çifti, script'e bak) tanımlıyken `uv run python scripts/remote_smoke.py`.
 
 Güncelleme: yeni kodu gönder, 5. adımı tekrar çalıştır. Yedek: `deploy/ainegmcp-backup.cron`. Tüm ayarlar ve ayrıntılar: [docs/infra/deployment.md](docs/infra/deployment.md).
 

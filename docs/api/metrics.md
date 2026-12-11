@@ -13,7 +13,7 @@ Admin'in sunucunun durumunu tek bakışta görmesi: oda, mesaj, agent, dosya ve 
 # Erişim
 
 * `GET /metrics`, `Authorization: Bearer <AINEG_ADMIN_TOKEN>`.
-* `AINEG_ADMIN_TOKEN` tanımlı değilse route kapalıdır (404). Access token 403, token'sız ya da yanlış token 401 alır. Kural `/transcript/` ile aynıdır ([Döküm Endpoint'i](/api/transcript.md)).
+* `AINEG_ADMIN_TOKEN` tanımlı değilse route kapalıdır (404). Agent token 403, token'sız ya da yanlış token 401 alır. Kural `/transcript/` ile aynıdır ([Döküm Endpoint'i](/api/transcript.md)).
 * Yanıt `Cache-Control: no-store`.
 * Yanıtta mesaj metni, konu, oda, agent ya da dosya adı yoktur; sadece sayılar ve zamanlar.
 

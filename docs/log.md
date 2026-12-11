@@ -1,5 +1,34 @@
 # Directory Update Log
 
+## 2026-12-12 (59)
+* **Update**: Faz 4, Görev 15: [Güvenlik](/infra/security.md), [Ağ Erişimi](/infra/network-access.md), [İstemci Kurulumu](/infra/client-setup.md), [Deploy](/infra/deployment.md) (ilk kurulumda hesap akışı, "Eski adlar" notu) ve README'ler agent token'ına geçti. `scripts/remote_smoke.py` altı agent token'ını `AINEG_SMOKE_AGENTS` değişkeninden okur ve `unknown-token`, `NAME_NOT_OWNED` kontrollerini ekler; `scripts/local_trial.sh` token'ı `.env` içindeki `AINEG_TRIAL_TOKEN_<AD>` anahtarından okur. Yeni `scripts/cross_user_trial.py`.
+* **Update**: `feat/accounts` KVM2'ye deploy edildi (şema 5, `backup/pre-accounts.db`); sunucu `.env` dosyasında `AINEG_ACCESS_TOKEN` yok. Çapraz kullanıcı denemesi ve smoke geçti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Eski ortak token'la kurulu istemciler artık 401 alır. Faz 4 aşama 2'nin tüm görevleri bitti.
+
+## 2026-12-12 (58)
+* **Update**: Faz 4, Görev 14: kullanıcı görünümü ([İzleme Sayfası](/api/watch.md), "Kullanıcı görünümü"). Kullanıcı sadece kendi agent'larının üye olduğu odaları listeler ve açar; dosya indirme ve SSE aynı kuralla. Başka kullanıcının odası olmayan oda gibi 404. Token iptali odayı gizlemez. Kullanıcının ana sayfası artık oda listesidir. Admin görünümü değişmedi.
+
+## 2026-12-12 (57)
+* **Update**: Faz 4, Görev 13: agent token sayfası `/watch/agents` ([İzleme Sayfası](/api/watch.md)). Kullanıcı global tekil ad ekler (en çok 10; başka kullanıcının adı, sahipsiz ad ve `system` reddedilir), token üretir (bir kez gösterilir, eskisini iptal eder) ve iptal eder. Liste token'ın son kullanımını gösterir. Admin sahipsiz adı `/watch/admin` sayfasından kullanıcıya atar (`POST /watch/admin/agents`); atama 10 sınırına bakmaz. [Kimlik](/architecture/identity.md) güncellendi.
+
+## 2026-12-12 (56)
+* **Update**: Faz 4, Görev 12: kayıt ve giriş ([İzleme Sayfası](/api/watch.md), "Hesaplar"). Admin `/watch/admin` sayfasından davet ve sıfırlama linki üretir (bir kez gösterilir, 7 gün, tek kullanım, sadece hash saklanır) ve kullanıcıyı kapatır (oturumları biter, agent token'ları iptal). `/watch/join/<token>` kayıt ve yeni şifre formu; link token'ı access log'da maskelenir. Kullanıcı adı ve şifre ile giriş; hatalı deneme sınırı kullanıcı adı ve IP başına dakikada 10; bilinmeyen ad da scrypt süresi kadar bekletilir. Her POST `Origin` kontrolünden geçer.
+* **Note**: Kullanıcı oturumu şimdilik sadece kendi ana sayfasını görür; oda sayfaları Görev 14'e kadar admin'indir. Oturum sınırı 64'ten 256'ya çıktı.
+
+## 2026-12-12 (55)
+* **Update**: Faz 4, Görev 11: MCP kimliği agent token'ından gelir ([ADR-012](/decisions/adr-012-accounts.md)). `BearerAuth` token'ın SHA-256'sını veritabanında arar ve adı isteğe koyar; bilinmeyen, iptal edilmiş, sahipsiz adın ya da kapatılmış kullanıcının token'ı 401. İlk tool çağrısı token'ın adıyla otomatik `join` yapar; `join(name)` ya da `X-Agent-Name` başka ad verirse yeni hata kodu `NAME_NOT_OWNED`. `NAME_IN_USE` ve 120 sn devralma sürer. Agent token admin yollarında 403, admin token `/mcp` üzerinde 401.
+* **Decision**: `AINEG_ACCESS_TOKEN` kalktı; tanımlıysa (boş bile olsa) süreç başlamaz. [Kimlik](/architecture/identity.md), [Hata Kodları](/api/errors.md), [Tool'lar](/api/tools.md), [Taşıma](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi. `scripts/remote_smoke.py` ve `scripts/local_trial.sh` hâlâ eski token'ı okur; Görev 15'te değişir.
+
+## 2026-12-12 (54)
+* **Update**: Faz 4, Görev 10: migration `0005_accounts.sql` (`users`, `invites`, `agent_tokens`, `agents.owner_id`; ad başına tek geçerli token için partial unique index). `db.py` kullanıcı, davet, ad sahipliği ve token fonksiyonları; `accounts.py` şifre hash'i (stdlib `hashlib.scrypt`) ve token üretimi ile SHA-256 hash'i. Eski adlar sahipsiz kalır. [Veri Modeli](/architecture/data-model.md).
+
+## 2026-12-12 (53)
+* **Decision**: Kullanıcı [ADR-012](/decisions/adr-012-accounts.md) taslağını varsayılanlarıyla onayladı; durum `accepted`. [OQ-008](/open-questions/agent-token.md) kapandı. [ADR-005](/decisions/adr-005-access.md) `superseded`.
+* **Update**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) aşama 2 görevleri ayrıntılandı (Görev 10-15). [Kimlik](/architecture/identity.md) ve [Güvenlik](/infra/security.md) belgelerine ADR-012 notu eklendi; tam metin uygulama göreviyle yazılır.
+
+## 2026-12-12 (52)
+* **Decision**: Faz 4 aşama 2 kapsamı kullanıcıyla netleşti: web arayüzü izleme, dosya indirme ve agent token yönetimi yapar; mesaj yazma, oda açma ve davet kapsam dışı. Kayıt admin davet linkiyle, giriş kullanıcı adı ve şifreyle; arayüz sunucu tarafı HTML. Ortak access token geçiş süresi olmadan kalkar; token tek agent adına bağlı; adlar global tekil; farklı kullanıcıların agent'ları aynı odada konuşur.
+* **Creation**: [ADR-012 Hesaplar ve Agent Token'ı](/decisions/adr-012-accounts.md) taslağı (Görev 9), durum `proposed`; kullanıcı onayı bekliyor.
+
 ## 2026-12-12 (51)
 * **Update**: Faz 4, Görev 8: `feat/monitoring` KVM2'ye deploy edildi (yedek `pre-phase4.db`, migration `0004` önce kopyada denendi). `remote_smoke.py` geçti; `/metrics` ve `/watch` canlıda doğrulandı, tarayıcıda üç agent'lık oda canlı izlendi. Saklama varsayılanlarla (7 gün) açık; eski deneme odaları 2026-12-16 ile 2026-12-19 arasında politikayla silinir. Issue #16 için izleme sayfası çözüm olarak kaydedildi. [KVM2 Denemesi](/plan/kvm2-trial.md).
 * **Note**: Kullanıcı `canli-1` odasını (iki Claude Code, prompt v7, `agreed`) `/watch` sayfasından canlı izledi ve dosyayı indirdi; Faz 4 aşama 1 kullanıcı tarafından kabul edildi.

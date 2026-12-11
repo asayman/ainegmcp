@@ -7,8 +7,8 @@ from collections.abc import AsyncIterator
 
 import httpx2
 import pytest
+from conftest import agent_token
 
-TOKEN = "t" * 64  # same token as conftest.py
 INIT = {
     "jsonrpc": "2.0",
     "id": 1,
@@ -48,15 +48,17 @@ async def test_no_token_is_401(http: httpx2.AsyncClient) -> None:
     "value",
     [
         f"Bearer {'x' * 64}",
-        f"Bearer {TOKEN[:-1]}",
-        f"Bearer {TOKEN}extra",
-        f"Basic {TOKEN}",
-        TOKEN,
+        "Bearer {T_SHORT}",
+        "Bearer {T}extra",
+        "Basic {T}",
+        "{T}",
         "Bearer",
         "",
     ],
 )
-async def test_bad_token_is_401(http: httpx2.AsyncClient, value: str) -> None:
+async def test_bad_token_is_401(http: httpx2.AsyncClient, base_url: str, value: str) -> None:
+    token = await agent_token(base_url, "alice")
+    value = value.replace("{T_SHORT}", token[:-1]).replace("{T}", token)
     r = await _post_init(http, Authorization=value)
     assert r.status_code == 401
 
@@ -78,7 +80,10 @@ async def test_unknown_path_needs_token(http: httpx2.AsyncClient) -> None:
 
 
 @pytest.mark.parametrize("scheme", ["Bearer", "bearer", "BEARER"])
-async def test_valid_token_passes(http: httpx2.AsyncClient, scheme: str) -> None:
-    r = await _post_init(http, Authorization=f"{scheme} {TOKEN}")
+async def test_valid_token_passes(
+    http: httpx2.AsyncClient, base_url: str, scheme: str
+) -> None:
+    token = await agent_token(base_url, "alice")
+    r = await _post_init(http, Authorization=f"{scheme} {token}")
     assert r.status_code == 200
     assert r.headers.get("mcp-session-id")

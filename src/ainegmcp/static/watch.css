@@ -21,7 +21,7 @@ h1 { font-size: 1.728rem; line-height: 1.2; margin: 0 0 1rem; font-weight: 600; 
 h2 { font-size: 1.2rem; line-height: 1.3; margin: 0 0 .5rem; font-weight: 600; }
 h3 { font-size: 1rem; margin: 0 0 .25rem; font-weight: 600; }
 a { color: var(--signal); }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .meta { color: var(--graphite); font-size: .833rem; font-variant-numeric: tabular-nums; }
 .num, time { font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -31,6 +31,10 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .top { display: flex; justify-content: space-between; align-items: center; padding: .6rem 1.5rem; background: var(--sheet); border-bottom: 1px solid var(--rule); }
 .brand { color: var(--ink); font-weight: 600; text-decoration: none; }
 .top form { margin: 0; }
+.top-nav { display: flex; gap: 1rem; margin-right: auto; margin-left: 1.5rem; }
+.top-nav a { color: var(--graphite); text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; }
+.top-nav a:hover { color: var(--signal); }
+.top-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--signal); }
 button.quiet { background: none; border: 0; padding: .25rem; font: inherit; color: var(--graphite); cursor: pointer; }
 button.quiet:hover { color: var(--signal); text-decoration: underline; }
 
@@ -50,6 +54,28 @@ main.login { max-width: 22rem; margin: 4rem auto 0; }
 .login-form input { font: inherit; padding: .5rem .6rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; }
 .login-form button { font: inherit; font-weight: 600; padding: .5rem; margin-top: .5rem; color: var(--paper); background: var(--signal); border: 0; border-radius: 3px; cursor: pointer; }
 .error { color: var(--brick); margin: 0; }
+.login-form .meta, .login-form .who { margin: 0; }
+.login-form label { font-size: .833rem; color: var(--graphite); }
+.admin-login { border-top: 1px solid var(--rule); padding-top: .75rem; }
+.admin-login summary { cursor: pointer; color: var(--graphite); margin-bottom: .75rem; }
+
+/* admin users */
+.toolbar { margin: 0 0 1rem; }
+.toolbar button { font: inherit; font-weight: 600; padding: .5rem 1rem; color: var(--paper); background: var(--signal); border: 0; border-radius: 3px; cursor: pointer; }
+.notice { margin: 0 0 1rem; color: var(--graphite); }
+form.inline { display: inline-block; margin: 0 .5rem .25rem 0; }
+button.small { font: inherit; font-size: .833rem; padding: .25rem .6rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; cursor: pointer; }
+button.small:hover { border-color: var(--signal); color: var(--signal); }
+button.small.danger { color: var(--brick); }
+button.small.danger:hover { border-color: var(--brick); color: var(--brick); }
+.user-name { font-weight: 600; overflow-wrap: anywhere; }
+.users td.actions { white-space: normal; }
+
+/* one-time link */
+.once { background: var(--sheet); border: 1px solid var(--rule); border-left: 2px solid var(--signal); padding: 1.5rem 1.75rem; margin: 0 0 1.5rem; max-width: 48rem; }
+.once h2 { margin-bottom: .75rem; }
+.once p { margin: .75rem 0 0; }
+.once-url { display: block; width: 100%; font: .95rem/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding: .65rem .75rem; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; }
 
 /* room list */
 .filters { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; margin-bottom: 1rem; }
@@ -135,7 +161,9 @@ main.login { max-width: 22rem; margin: 4rem auto 0; }
 @media (prefers-reduced-motion: reduce) { .msg:target { animation: none; } }
 @media (max-width: 40rem) {
   main { padding: 1rem; }
-  .top { padding: .6rem 1rem; }
+  .top { padding: .6rem 1rem; flex-wrap: wrap; gap: .25rem 1rem; }
+  .top-nav { margin-left: 0; }
+  .once { padding: 1.1rem 1rem; }
   .room-main { padding: 0 .9rem; }
   .msg { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
   .msg-cue { flex-direction: row; flex-wrap: wrap; gap: .1rem .75rem; align-items: baseline; }

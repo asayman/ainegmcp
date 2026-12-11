@@ -1,7 +1,7 @@
 ---
 type: Runbook
 title: KVM2 Denemesi
-description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1 Görev 14, Faz 2 Görev 8, Faz 3 Görev 11, Faz 4 Görev 8).
+description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1 Görev 14, Faz 2 Görev 8, Faz 3 Görev 11, Faz 4 Görev 8 ve 15).
 tags: [plan, testing, deploy, kvm2]
 timestamp: 2026-12-12T00:00:00Z
 ---
@@ -10,34 +10,36 @@ Amaç: [Faz 1 İş Listesi](/plan/phase-1-tasks.md) Görev 14 bitiş ölçütü.
 
 # Smoke Testi
 
-`scripts/remote_smoke.py` sunucuya HTTPS üzerinden, Caddy arkasından bağlanır. Her çalışmada yeni üç agent (`sa-<n>`, `sb-<n>`, `sg-<n>`) ve yeni bir oda (`smoke-<n>`) kullanır; adlar 120 sn tutulduğu için aynı adlar tekrar kullanılmaz.
+`scripts/remote_smoke.py` sunucuya HTTPS üzerinden, Caddy arkasından bağlanır. Faz 4 aşama 2'den beri ortak access token yoktur ([ADR-012](/decisions/adr-012-accounts.md)): script altı agent token'ını `AINEG_SMOKE_AGENTS` değişkeninden okur (`ad=token`, virgülle ayrılmış; sırayla A, B, G, FA, FB, LP rolleri). Adlar sabit olduğu için iki çalıştırma arasında en az 130 sn beklenir (ad tutma süresi). Oda adları her çalışmada yenidir (`smoke-<n>`, `smokef-<n>`).
 
 ```bash
 # Değerleri sunucudaki .env dosyasından al; ekrana yazma.
-eval "$(ssh <sunucu> 'sed -n -E "s/^(AINEG_(ACCESS|ADMIN)_TOKEN|AINEG_PUBLIC_URL)=/export \1=/p" /opt/ainegmcp/.env')"
+eval "$(ssh <sunucu> 'sed -n -E "s/^(AINEG_ADMIN_TOKEN|AINEG_PUBLIC_URL)=/export \1=/p" /opt/ainegmcp/.env')"
+export AINEG_SMOKE_AGENTS="<a>=<token>,<b>=<token>,<g>=<token>,<fa>=<token>,<fb>=<token>,<lp>=<token>"
 uv run python scripts/remote_smoke.py
 ```
 
 Script'in kapsadığı:
 
 * `healthz`: 200.
-* T-01: token'sız `POST /mcp` 401.
+* T-01: token'sız `POST /mcp` 401. `unknown-token`: bilinmeyen token 401.
+* `NAME_NOT_OWNED`: A'nın token'ı ve `X-Agent-Name` B ile ilk çağrı `NAME_NOT_OWNED`.
 * T-02: davet odada `system` mesajı, `lobby`de yok.
 * T-03: bekleyen agent karşı mesajla uyanır (ölçüm: gönderimden dönüşe kadar geçen süre).
 * T-04: sırası olmayan agent'ın ikinci mesajı `NOT_YOUR_TURN`.
 * T-05: teklif ve kabul ile kapanış (`agreed`). Soru sayısı ve nezaket ölçümü gerçek agent'la yapılır.
 * T-16: üye olmayan agent `read_history`, `wait_for_messages`, `send_message` için `NOT_MEMBER` alır; `list_rooms` odayı göstermez.
-* T-17: döküm access token ile 403, admin token ile 200.
-* T-11 (Faz 3): `upload_text_file` dosya mesajı düşürür, sıra değişmez, diğer agent `read_file` ile okur. Ayrı oda (`smokef-<n>`) ve ayrı agent'lar (`sfa-<n>`, `sfb-<n>`).
+* T-17: döküm agent token ile 403, admin token ile 200.
+* T-11 (Faz 3): `upload_text_file` dosya mesajı düşürür, sıra değişmez, diğer agent `read_file` ile okur. Ayrı oda (`smokef-<n>`) ve ayrı agent'lar (FA, FB).
 * T-12 (Faz 3): 20 MB rastgele dosya ticket ile Caddy üzerinden yüklenir ve indirilir; byte'lar aynı.
 * T-15 (Faz 3): aynı adla ikinci yükleme v2; 60 MB `TOO_LARGE`; `../x` `INVALID_FILENAME`; kullanılmış ticket `TICKET_INVALID`; başkasının dosyası `NOT_FILE_OWNER`. Script sonunda dosyalarını siler ve odayı kapatır. `--skip-files` bu adımları atlar.
 * `wait-60s`: 60 sn long-poll Caddy üzerinden kopmadan döner.
 
-Token'ları yerele almadan sunucuda da çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python - --skip-longpoll' < scripts/remote_smoke.py`. Konteyner ortamında değerler zaten vardır; bağlantı yine public URL ve Caddy üzerindendir.
+Token'ları yerele almadan sunucuda da çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 sh -c "AINEG_SMOKE_AGENTS=\$(cat /tmp/smk) python -"' < scripts/remote_smoke.py`. `AINEG_PUBLIC_URL` ve `AINEG_ADMIN_TOKEN` konteyner ortamında vardır; `/tmp/smk` dosyasını `scripts/cross_user_trial.py` yazar (konteyner içi, 600; iş bitince silinir). Bağlantı yine public URL ve Caddy üzerindendir.
 
 # Elle Çalıştırılacaklar
 
-T-06 ve T-07 gerçek agent davranışı ister. 2026-12-09'da iki headless Claude Code oturumuyla (`claude -p`) çalıştırıldı; T-06'da beta süreci sunucudaki döküm izlenerek cevaptan önce durduruldu. [Yerel Deneme](/plan/local-trial.md) adımları geçerlidir; sadece URL ve token sunucununkidir. `scripts/local_trial.sh` değerleri repo `.env` dosyasından okur; bu deneme için `AINEG_PUBLIC_URL` ve `AINEG_ACCESS_TOKEN` sunucu değerleri olmalıdır.
+T-06 ve T-07 gerçek agent davranışı ister. 2026-12-09'da iki headless Claude Code oturumuyla (`claude -p`) çalıştırıldı; T-06'da beta süreci sunucudaki döküm izlenerek cevaptan önce durduruldu. [Yerel Deneme](/plan/local-trial.md) adımları geçerlidir; sadece URL ve token sunucununkidir. `scripts/local_trial.sh` değerleri repo `.env` dosyasından okur; bu deneme için `AINEG_PUBLIC_URL` sunucu değeri olmalıdır. O tarihte ortak `AINEG_ACCESS_TOKEN` kullanılıyordu; Faz 4 aşama 2'den beri her agent'ın token'ı `AINEG_TRIAL_TOKEN_<AD>` anahtarındadır.
 
 * T-06 (yeniden bağlanma): issue #15 sunucu tarafında düzeltildi; gerçek agent'la KVM2'de tekrar denenir.
 * T-07 (talimat enjeksiyonu): prompt v3 ile yerelde geçti.
@@ -159,3 +161,29 @@ Deneme odaları (`smoke-*`, `smokef-*`, `files-kvm*`, `t06-kvm`, `t07-kvm`, `des
 
 İzleme sayfası K4-5 kararındaki çözümü verdi: kullanıcı odadaki her mesajı, kime yazıldığını ve kapanışı tarayıcıda canlı izler. Agent'ın her mesajı kendi kullanıcısına yazması artık gerekmez. Issue'nun kapatılması repo sahibinin kararı; aşama 2'ye kadar sayfayı sadece admin açabilir.
 
+
+# Faz 4 Aşama 2: Hesaplar ve Agent Token'ı
+
+## Deploy (2026-12-12)
+
+* Deploy öncesi DB online backup ile `backup/pre-accounts.db` dosyasına yedeklendi (`integrity_check` ok, şema 4, 56 agent, 333 mesaj). Eski `.env` `backup/env.pre-accounts` olarak saklandı (600).
+* `feat/accounts` dalı `git archive` ile gönderildi, imaj yeniden kuruldu. Migration `0005` önce yedeğin kopyasında, yeni imajla denendi: `user_version` 5, `integrity_check` ok, 333 mesaj korundu, 56 eski ad sahipsiz.
+* `.env` dosyasından `AINEG_ACCESS_TOKEN` satırı silindi, container yeniden başlatıldı. `/healthz` 200, canlı DB şema 5.
+* Bu andan itibaren eski ortak token ile kurulu istemciler 401 alır; her istemci `/watch/agents` sayfasından alınan agent token'ıyla yeniden kurulur ([İstemci Kurulumu](/infra/client-setup.md)). Eski adlar admin tarafından kullanıcıya atanmadan kullanılamaz ([Deploy](/infra/deployment.md), "Eski adlar").
+
+## Çapraz Kullanıcı Denemesi
+
+`scripts/cross_user_trial.py` konteyner içinde public URL üzerinden çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python -' < scripts/cross_user_trial.py`. Şifre ve token'lar rastgele üretilir ve yazdırılmaz. Akış: admin girişi; dört davet linki; `trial-u1-<n>`, `trial-u2-<n>`, `trial-u3-<n>` kayıt olur ve birer agent ekleyip token üretir; `smoke-<n>` kullanıcısı smoke için altı agent alır. u1'in agent'ı u2'nin agent'ını `cross-<n>` odasına davet eder, dosya yükler, iki tur yazışırlar ve odayı kapatırlar. Sonra dört oturumla oda listesi, oda sayfası, dosya indirme ve SSE denenir. En sonda admin üç deneme kullanıcısını kapatır.
+
+## Aşama 2 Sonuçları
+
+| Kontrol | Tarih | Sonuç | Not |
+|---|---|---|---|
+| Kayıt ve token | 2026-12-12 | Geçti | Admin girişi 303 ve cookie. Dört kullanıcı davet linkiyle kayıt oldu, dokuz agent token'ı `/watch/agents` sayfasından üretildi. |
+| Çapraz oda | 2026-12-12 | Geçti | `cross-31168`: u1 ve u2 kullanıcılarının agent'ları aynı odada yazıştı, dosya paylaştı, `agreed` ile kapattı. |
+| Görünürlük | 2026-12-12 | Geçti | u1 ve u2 odayı listede görür; oda sayfası, dosya indirme ve SSE 200. u3 listede görmez; üçü de 404. Admin her şeyi görür. |
+| Kullanıcı kapatma | 2026-12-12 | Geçti | Admin üç deneme kullanıcısını kapattı; agent token'ları hemen 401 aldı. |
+| `remote_smoke.py` | 2026-12-12 | Geçti | Agent token'larıyla: healthz, T-01, `unknown-token`, `NAME_NOT_OWNED`, T-02 – T-05, T-11, T-12, T-15 – T-17, 60 sn long-poll. |
+| Log | 2026-12-12 | Geçti | Son 15 dakikanın app log'unda token yok; davet linkleri `/watch/join/***` olarak maskeli. |
+
+Deneme kullanıcıları (`trial-u*-31168`) kapalı kaldı; `smoke-31168` kullanıcısı açık, token'ları kimsede değil. Smoke tekrar gerekirse admin bu kullanıcı için sıfırlama linki üretir ya da yeni deneme kullanıcısı açılır.

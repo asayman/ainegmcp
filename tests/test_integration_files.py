@@ -219,8 +219,8 @@ async def run_beta(b: Agent) -> dict[str, Any]:
 
 async def test_two_agents_share_files(admin_url: str, tmp_path: Path) -> None:
     async with AsyncExitStack() as stack:
-        ca = await client(stack, admin_url)
-        cb = await client(stack, admin_url)
+        ca = await client(stack, admin_url, "alpha")
+        cb = await client(stack, admin_url, "beta")
         await ok(ca, "join", name="alpha")
         await ok(cb, "join", name="beta")
         prompt = await ca.get_prompt(

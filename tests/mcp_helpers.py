@@ -1,4 +1,4 @@
-"""MCP client helpers for the HTTP tests. Token matches conftest.py."""
+"""MCP client helpers for the HTTP tests. Tokens come from conftest.agent_token."""
 
 import json
 from contextlib import AsyncExitStack
@@ -8,11 +8,17 @@ import httpx2
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
-AUTH = {"Authorization": f"Bearer {'t' * 64}"}
+from conftest import agent_token
 
 
-async def client(stack: AsyncExitStack, base: str, **headers: str) -> Client:
-    headers = {**AUTH, **headers}
+async def auth(base: str, agent: str) -> dict[str, str]:
+    """Authorization header with the agent token of `agent` (created if missing)."""
+    return {"Authorization": f"Bearer {await agent_token(base, agent)}"}
+
+
+async def client(stack: AsyncExitStack, base: str, agent: str, **headers: str) -> Client:
+    """MCP client whose bearer token belongs to `agent`."""
+    headers = {**(await auth(base, agent)), **headers}
     http = await stack.enter_async_context(httpx2.AsyncClient(headers=headers, timeout=30))
     transport = streamable_http_client(f"{base}/mcp", http_client=http)
     return await stack.enter_async_context(Client(transport, mode="auto"))

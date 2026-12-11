@@ -53,6 +53,7 @@ class Agent:
     session_id: str | None
     created_at: str
     last_seen: str
+    owner_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +138,34 @@ class Ticket:
     reply_to: int | None
 
 
+@dataclass(frozen=True, slots=True)
+class User:
+    id: int
+    username: str
+    password_hash: str
+    created_at: str
+    disabled_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Invite:
+    token_hash: str
+    purpose: str
+    user_id: int | None
+    created_at: str
+    expires_at: str
+    used_at: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class AgentToken:
+    token_hash: str
+    agent_name: str
+    created_at: str
+    last_used_at: str | None
+    revoked_at: str | None
+
+
 def _agent(row: aiosqlite.Row) -> Agent:
     return Agent(**dict(row))
 
@@ -162,6 +191,18 @@ def _file(row: aiosqlite.Row) -> FileRecord:
 
 def _ticket(row: aiosqlite.Row) -> Ticket:
     return Ticket(**dict(row))
+
+
+def _user(row: aiosqlite.Row) -> User:
+    return User(**dict(row))
+
+
+def _invite(row: aiosqlite.Row) -> Invite:
+    return Invite(**dict(row))
+
+
+def _agent_token(row: aiosqlite.Row) -> AgentToken:
+    return AgentToken(**dict(row))
 
 
 # --- Connection and migrations ---------------------------------------------
@@ -417,6 +458,34 @@ async def list_rooms_for_agent(conn: Conn, agent: str) -> list[Room]:
         (agent,),
     )
     return [_room(r) for r in rows]
+
+
+async def list_rooms_for_owner(conn: Conn, user_id: int) -> list[Room]:
+    """Rooms with at least one member agent owned by the user (ADR-012)."""
+    rows = await _all(
+        conn,
+        """
+        SELECT DISTINCT r.* FROM rooms r
+        JOIN members m ON m.room = r.name
+        JOIN agents a ON a.name = m.agent
+        WHERE a.owner_id = ? ORDER BY r.created_at, r.name
+        """,
+        (user_id,),
+    )
+    return [_room(r) for r in rows]
+
+
+async def room_visible_to(conn: Conn, room: str, user_id: int) -> bool:
+    """True if one of the room's members is an agent owned by the user."""
+    row = await _one(
+        conn,
+        """
+        SELECT 1 FROM members m JOIN agents a ON a.name = m.agent
+        WHERE m.room = ? AND a.owner_id = ? LIMIT 1
+        """,
+        (room, user_id),
+    )
+    return row is not None
 
 
 # --- members ----------------------------------------------------------------
@@ -939,3 +1008,220 @@ async def delete_expired_tickets(conn: Conn) -> int:
         (utcnow(),),
     )
     return cur.rowcount
+
+
+# --- users, invites and agent tokens (ADR-012) ------------------------------
+#
+# Functions here take hashes, never plain passwords or tokens: see accounts.py.
+
+
+async def create_user(conn: Conn, username: str, password_hash: str) -> User:
+    """Insert a user. Raises sqlite3.IntegrityError if the username is taken."""
+    row = await _one(
+        conn,
+        "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?) RETURNING *",
+        (username, password_hash, utcnow()),
+    )
+    assert row is not None
+    return _user(row)
+
+
+async def get_user(conn: Conn, user_id: int) -> User | None:
+    row = await _one(conn, "SELECT * FROM users WHERE id = ?", (user_id,))
+    return _user(row) if row else None
+
+
+async def get_user_by_name(conn: Conn, username: str) -> User | None:
+    row = await _one(conn, "SELECT * FROM users WHERE username = ?", (username,))
+    return _user(row) if row else None
+
+
+async def list_users(conn: Conn) -> list[User]:
+    rows = await _all(conn, "SELECT * FROM users ORDER BY username")
+    return [_user(r) for r in rows]
+
+
+async def set_user_password(conn: Conn, user_id: int, password_hash: str) -> None:
+    await conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+
+async def disable_user(conn: Conn, user_id: int) -> int:
+    """Disable the user and revoke the live tokens of all their agents.
+
+    Returns the number of tokens revoked. Disabling twice keeps the first time.
+    """
+    now = utcnow()
+    await conn.execute(
+        "UPDATE users SET disabled_at = coalesce(disabled_at, ?) WHERE id = ?", (now, user_id)
+    )
+    cur = await conn.execute(
+        """
+        UPDATE agent_tokens SET revoked_at = ?
+        WHERE revoked_at IS NULL
+          AND agent_name IN (SELECT name FROM agents WHERE owner_id = ?)
+        """,
+        (now, user_id),
+    )
+    return cur.rowcount
+
+
+async def create_invite(
+    conn: Conn,
+    token_hash: str,
+    *,
+    purpose: str,
+    expires_at: str,
+    user_id: int | None = None,
+) -> Invite:
+    """`purpose` is 'register' (no user) or 'reset' (needs `user_id`)."""
+    row = await _one(
+        conn,
+        """
+        INSERT INTO invites (token_hash, purpose, user_id, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+        RETURNING *
+        """,
+        (token_hash, purpose, user_id, utcnow(), expires_at),
+    )
+    assert row is not None
+    return _invite(row)
+
+
+async def get_open_invite(conn: Conn, token_hash: str, purpose: str) -> Invite | None:
+    """The invite if it has this purpose, is unused and has not expired. Does not use it."""
+    row = await _one(
+        conn,
+        """
+        SELECT * FROM invites
+        WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?
+        """,
+        (token_hash, purpose, utcnow()),
+    )
+    return _invite(row) if row else None
+
+
+async def use_invite(conn: Conn, token_hash: str, purpose: str) -> Invite | None:
+    """Mark the invite used and return it. None if unknown, wrong purpose, used or expired."""
+    now = utcnow()
+    row = await _one(
+        conn,
+        """
+        UPDATE invites SET used_at = ?
+        WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > ?
+        RETURNING *
+        """,
+        (now, token_hash, purpose, now),
+    )
+    return _invite(row) if row else None
+
+
+async def claim_agent(conn: Conn, name: str, user_id: int) -> Agent | None:
+    """Give a new agent name to the user.
+
+    Returns the agent, or None if the name already exists: owned by anyone,
+    unowned (registered before accounts) or `system`. An unowned name goes to
+    a user only through `assign_agent_owner` (admin).
+    """
+    if name == SYSTEM_AGENT:
+        return None
+    now = utcnow()
+    row = await _one(
+        conn,
+        """
+        INSERT INTO agents (name, created_at, last_seen, owner_id) VALUES (?, ?, ?, ?)
+        ON CONFLICT (name) DO NOTHING
+        RETURNING *
+        """,
+        (name, now, now, user_id),
+    )
+    return _agent(row) if row else None
+
+
+async def assign_agent_owner(conn: Conn, name: str, user_id: int) -> Agent | None:
+    """Admin: give an existing unowned name to the user. None if not unowned or `system`."""
+    row = await _one(
+        conn,
+        "UPDATE agents SET owner_id = ? WHERE name = ? AND owner_id IS NULL AND name != ? "
+        "RETURNING *",
+        (user_id, name, SYSTEM_AGENT),
+    )
+    return _agent(row) if row else None
+
+
+async def list_owned_agents(conn: Conn, user_id: int) -> list[Agent]:
+    rows = await _all(conn, "SELECT * FROM agents WHERE owner_id = ? ORDER BY name", (user_id,))
+    return [_agent(r) for r in rows]
+
+
+async def list_unowned_agents(conn: Conn) -> list[Agent]:
+    rows = await _all(
+        conn,
+        "SELECT * FROM agents WHERE owner_id IS NULL AND name != ? ORDER BY name",
+        (SYSTEM_AGENT,),
+    )
+    return [_agent(r) for r in rows]
+
+
+async def issue_agent_token(conn: Conn, token_hash: str, agent_name: str) -> AgentToken:
+    """Store a new token for the agent and revoke its old one (rotation).
+
+    Call inside one transaction, so the name never has two live tokens.
+    """
+    now = utcnow()
+    await conn.execute(
+        "UPDATE agent_tokens SET revoked_at = ? WHERE agent_name = ? AND revoked_at IS NULL",
+        (now, agent_name),
+    )
+    row = await _one(
+        conn,
+        "INSERT INTO agent_tokens (token_hash, agent_name, created_at) VALUES (?, ?, ?) "
+        "RETURNING *",
+        (token_hash, agent_name, now),
+    )
+    assert row is not None
+    return _agent_token(row)
+
+
+async def revoke_agent_token(conn: Conn, agent_name: str) -> bool:
+    """Revoke the agent's live token. False if it had none."""
+    cur = await conn.execute(
+        "UPDATE agent_tokens SET revoked_at = ? WHERE agent_name = ? AND revoked_at IS NULL",
+        (utcnow(), agent_name),
+    )
+    return cur.rowcount > 0
+
+
+async def live_agent_token(conn: Conn, agent_name: str) -> AgentToken | None:
+    row = await _one(
+        conn,
+        "SELECT * FROM agent_tokens WHERE agent_name = ? AND revoked_at IS NULL",
+        (agent_name,),
+    )
+    return _agent_token(row) if row else None
+
+
+async def agent_for_token(conn: Conn, token_hash: str) -> Agent | None:
+    """The agent a live token names, or None.
+
+    None if the token is unknown or revoked, the name has no owner, or the
+    owner is disabled.
+    """
+    row = await _one(
+        conn,
+        """
+        SELECT agents.* FROM agent_tokens
+        JOIN agents ON agents.name = agent_tokens.agent_name
+        JOIN users ON users.id = agents.owner_id
+        WHERE agent_tokens.token_hash = ?
+          AND agent_tokens.revoked_at IS NULL
+          AND users.disabled_at IS NULL
+        """,
+        (token_hash,),
+    )
+    return _agent(row) if row else None
+
+
+async def touch_agent_token(conn: Conn, token_hash: str) -> None:
+    await conn.execute(
+        "UPDATE agent_tokens SET last_used_at = ? WHERE token_hash = ?", (utcnow(), token_hash)
+    )

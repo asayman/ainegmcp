@@ -6,13 +6,14 @@ from typing import Any
 
 import httpx2
 import pytest
-from conftest import ADMIN_TOKEN, TOKEN
+from conftest import ADMIN_TOKEN, agent_token
 from mcp_helpers import client, ok
 
 from ainegmcp import watch
 from ainegmcp.watch import COOKIE, CSP, LOGIN_FAILURES_PER_MIN, SESSION_TTL_S, Sessions
 
 EVIL = "<script>alert(1)</script>\"'"
+ORIGIN = "http://localhost:8000"  # conftest public_url
 
 
 async def _req(
@@ -20,6 +21,8 @@ async def _req(
 ) -> httpx2.Response:
     # Secure cookies are not sent over http by a cookie jar: pass the header by hand.
     headers = dict(kw.pop("headers", {}))
+    if method == "POST":
+        headers.setdefault("Origin", ORIGIN)  # ADR-012: every POST names our origin
     if sid is not None:
         headers["Cookie"] = f"{COOKIE}={sid}"
     async with httpx2.AsyncClient(base_url=base, follow_redirects=False) as http:
@@ -71,8 +74,9 @@ async def test_token_in_query_does_not_log_in(admin_url: str) -> None:
     assert ADMIN_TOKEN not in r.text
 
 
-@pytest.mark.parametrize("token", ["", TOKEN, "x" * 64])
+@pytest.mark.parametrize("token", ["", "aineg_test_alice", "x" * 64])
 async def test_wrong_token_is_refused(admin_url: str, token: str) -> None:
+    await agent_token(admin_url, "alice")  # a real agent token does not open /watch
     r = await _login(admin_url, token)
     assert r.status_code == 401
     assert "set-cookie" not in r.headers
@@ -139,8 +143,8 @@ def test_sessions_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def _evil_room(base: str) -> None:
     async with AsyncExitStack() as stack:
-        a = await client(stack, base)
-        b = await client(stack, base)
+        a = await client(stack, base, "alpha")
+        b = await client(stack, base, "beta")
         await ok(a, "join", name="alpha")
         await ok(b, "join", name="beta")
         await ok(a, "create_room", name="konu", members=["beta"], topic=EVIL)

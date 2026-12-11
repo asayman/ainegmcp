@@ -61,7 +61,7 @@ def test_prompt_carries_rules() -> None:
 
 async def test_prompt_over_mcp(base_url: str) -> None:
     async with AsyncExitStack() as stack:
-        c = await _client(stack, base_url)
+        c = await _client(stack, base_url, "alpha")
         prompts = (await c.list_prompts()).prompts
         assert [p.name for p in prompts] == ["conversation_loop"]
         p = prompts[0]
@@ -105,7 +105,7 @@ def test_render_with_all_values_has_no_missing_section() -> None:
 async def test_prompt_over_mcp_without_arguments(base_url: str) -> None:
     """Issue #25: Antigravity IDE calls prompts/get with no arguments."""
     async with AsyncExitStack() as stack:
-        c = await _client(stack, base_url)
+        c = await _client(stack, base_url, "alpha")
         prompts = (await c.list_prompts()).prompts
         assert not any(a.required for a in prompts[0].arguments or [])
         result = await c.get_prompt("conversation_loop", {})

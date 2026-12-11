@@ -6,8 +6,10 @@ result. Identity is the MCP session (docs/architecture/identity.md): the
 accepts only the handshake-era protocol versions (see app.py), so every tool
 call carries that header.
 
-`X-Agent-Name` header: when the session is not joined yet, the first tool call
-joins with that name. A failed join returns the join error.
+The agent token gives the name (ADR-012): `BearerAuth` (app.py) puts it in the
+request state. When the session is not joined yet, the first tool call joins
+with that name. `X-Agent-Name` is optional; if it names another agent, every
+call fails with `NAME_NOT_OWNED`, and so does `join(name)` with another name.
 
 Errors come back as `isError: true` with a JSON body `{code, message, ...}`
 (docs/api/errors.md). Results are JSON text and, for objects, structured content.
@@ -28,6 +30,7 @@ from ainegmcp.errors import ServiceError
 from ainegmcp.service import LOBBY, Service
 
 SESSION_HEADER = "mcp-session-id"
+SCOPE_AGENT = "agent"  # same key as app.SCOPE_AGENT (app imports this module)
 AGENT_NAME_HEADER = "x-agent-name"
 
 UNTRUSTED = (
@@ -95,6 +98,16 @@ def _error(err: ServiceError) -> CallToolResult:
     )
 
 
+def _token_agent(ctx: Context) -> str:
+    """The agent name `BearerAuth` put in the request state."""
+    request = getattr(ctx.request_context, "request", None)
+    state = getattr(request, "scope", {}).get("state") if request is not None else None
+    agent = state.get(SCOPE_AGENT) if isinstance(state, dict) else None
+    if not isinstance(agent, str):
+        raise ServiceError("UNAUTHORIZED", "No agent token on this request.")
+    return agent
+
+
 def _header(headers: Mapping[str, str] | None, name: str) -> str | None:
     if headers is None:
         return None
@@ -110,30 +123,41 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
 
     async def call(
         ctx: Context,
-        fn: Callable[[Service, str], Awaitable[Any]],
+        fn: Callable[[Service, str, str], Awaitable[Any]],
         *,
         auto_join: bool = True,
     ) -> CallToolResult:
+        """Run `fn(service, session_id, token_agent)` and map errors."""
         service = get_service()
         session_id = _header(ctx.headers, SESSION_HEADER)
         try:
             if session_id is None:
                 raise ServiceError("NOT_JOINED", "No MCP session. Reconnect, then call join.")
-            name = _header(ctx.headers, AGENT_NAME_HEADER)
-            if auto_join and name and await service.session_agent(session_id) is None:
-                await service.join(session_id, name)
-            return _ok(await fn(service, session_id))
+            agent = _token_agent(ctx)
+            header_name = _header(ctx.headers, AGENT_NAME_HEADER)
+            if header_name is not None and header_name != agent:
+                raise ServiceError(
+                    "NAME_NOT_OWNED",
+                    f"X-Agent-Name is {header_name!r}, but this token belongs to {agent!r}.",
+                    token_agent=agent,
+                )
+            if auto_join and await service.session_agent(session_id) != agent:
+                await service.join(session_id, agent, token_agent=agent)
+            return _ok(await fn(service, session_id, agent))
         except ServiceError as err:
             return _error(err)
 
     @mcp.tool(description="Register with a name and enter the lobby. Call this first.")
     async def join(ctx: Context, name: str, about: str | None = None) -> CallToolResult:
-        """`about`: client, model and role, at most 280 characters."""
-        return await call(ctx, lambda s, sid: s.join(sid, name, about), auto_join=False)
+        """`name`: the name your token belongs to. `about`: client, model and role,
+        at most 280 characters."""
+        return await call(
+            ctx, lambda s, sid, agent: s.join(sid, name, about, token_agent=agent), auto_join=False
+        )
 
     @mcp.tool(description="List registered agents with online status.")
     async def list_agents(ctx: Context) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.list_agents(sid))
+        return await call(ctx, lambda s, sid, _a: s.list_agents(sid))
 
     @mcp.tool(
         description=(
@@ -159,7 +183,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.send_message(
+            lambda s, sid, _a: s.send_message(
                 sid,
                 text=text,
                 room=room,
@@ -186,7 +210,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.wait_for_messages(sid, room=room, timeout_s=timeout_s, limit=limit),
+            lambda s, sid, _a: s.wait_for_messages(sid, room=room, timeout_s=timeout_s, limit=limit),
         )
 
     @mcp.tool(
@@ -198,7 +222,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         ctx: Context, room: str, before_seq: int | None = None, limit: int | None = None
     ) -> CallToolResult:
         return await call(
-            ctx, lambda s, sid: s.read_history(sid, room, before_seq=before_seq, limit=limit)
+            ctx, lambda s, sid, _a: s.read_history(sid, room, before_seq=before_seq, limit=limit)
         )
 
     @mcp.tool(
@@ -208,7 +232,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         )
     )
     async def list_files(ctx: Context, room: str) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.list_files(sid, room))
+        return await call(ctx, lambda s, sid, _a: s.list_files(sid, room))
 
     @mcp.tool(
         description=(
@@ -228,7 +252,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.upload_text_file(
+            lambda s, sid, _a: s.upload_text_file(
                 sid, room, name, content, note=note, reply_to=reply_to
             ),
         )
@@ -252,7 +276,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.request_upload(
+            lambda s, sid, _a: s.request_upload(
                 sid, room, name, size, note=note, reply_to=reply_to
             ),
         )
@@ -276,7 +300,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.read_file(
+            lambda s, sid, _a: s.read_file(
                 sid, room, name, version=version, offset=offset, length=length
             ),
         )
@@ -293,7 +317,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         ctx: Context, room: str, name: str, version: int | None = None
     ) -> CallToolResult:
         return await call(
-            ctx, lambda s, sid: s.get_download_url(sid, room, name, version=version)
+            ctx, lambda s, sid, _a: s.get_download_url(sid, room, name, version=version)
         )
 
     @mcp.tool(
@@ -306,15 +330,15 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     async def delete_file(
         ctx: Context, room: str, name: str, version: int | None = None
     ) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.delete_file(sid, room, name, version=version))
+        return await call(ctx, lambda s, sid, _a: s.delete_file(sid, room, name, version=version))
 
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.leave(sid), auto_join=False)
+        return await call(ctx, lambda s, sid, _a: s.leave(sid), auto_join=False)
 
     @mcp.tool(description="List your open rooms with turn, unread and status information.")
     async def list_rooms(ctx: Context) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.list_rooms(sid))
+        return await call(ctx, lambda s, sid, _a: s.list_rooms(sid))
 
     @mcp.tool(
         description=(
@@ -331,7 +355,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     ) -> CallToolResult:
         return await call(
             ctx,
-            lambda s, sid: s.create_room(
+            lambda s, sid, _a: s.create_room(
                 sid, name, members=members, topic=topic, max_turns=max_turns
             ),
         )
@@ -343,7 +367,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         )
     )
     async def close_room(ctx: Context, room: str) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.close_room(sid, room))
+        return await call(ctx, lambda s, sid, _a: s.close_room(sid, room))
 
     @mcp.tool(
         description=(
@@ -352,7 +376,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         )
     )
     async def invite(ctx: Context, room: str, agent: str) -> CallToolResult:
-        return await call(ctx, lambda s, sid: s.invite(sid, room, agent))
+        return await call(ctx, lambda s, sid, _a: s.invite(sid, room, agent))
 
     version, template = load_agent_loop()
 

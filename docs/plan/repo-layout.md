@@ -27,6 +27,7 @@ ainegmcp/
 │   ├── files.py             # Dosya servisi: ticket, depolama, metin çıkarma, kota
 │   ├── hub.py               # Oda başına asyncio.Condition
 │   ├── db.py                # SQLite erişimi
+│   ├── accounts.py          # Şifre hash'i (scrypt), agent ve link token'ı, token hash'i
 │   ├── migrations/          # NNNN_*.sql, PRAGMA user_version ile sırayla uygulanır
 │   └── prompts/agent-loop.md  # conversation_loop prompt metni, paketle gelir
 ├── scripts/

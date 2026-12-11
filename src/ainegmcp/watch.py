@@ -43,7 +43,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from starlette.requests import Request
 from starlette.responses import (
@@ -56,13 +56,15 @@ from starlette.responses import (
 
 from ainegmcp import db, transcript
 from ainegmcp import watch_html as html
+from ainegmcp.errors import ServiceError
 from ainegmcp.service import RateLimiter, Service
 
 COOKIE = "aineg_watch"
 COOKIE_PATH = "/watch"
 SESSION_TTL_S = 12 * 3600
-MAX_SESSIONS = 64
+MAX_SESSIONS = 256
 MAX_LOGIN_BODY = 4096
+MAX_FORM_FIELDS = 8
 LOGIN_FAILURES_PER_MIN = 10
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_TYPES = {"watch.css": "text/css", "watch.js": "text/javascript"}
@@ -82,43 +84,83 @@ HEADERS = {
     "Cache-Control": "no-store",
 }
 
-LOGIN_ERROR = "Token yanlış."
+LOGIN_ERROR = "Kullanıcı adı ya da şifre yanlış."
+ADMIN_LOGIN_ERROR = "Token yanlış."
 LOGIN_LIMITED = "Çok fazla hatalı deneme. Bir dakika sonra tekrar dene."
+FOREIGN_ORIGIN = "Bu form başka bir siteden gönderildi; işlem yapılmadı."
+PASSWORDS_DIFFER = "İki şifre aynı değil."
+JOIN_ERRORS = {
+    "INVALID_NAME": "Kullanıcı adı kurala uymuyor.",
+    "PASSWORD_TOO_SHORT": "Şifre en az 12 karakter olmalı.",
+    "INVALID_ARGUMENT": "Şifre çok uzun.",
+    "USERNAME_TAKEN": "Bu kullanıcı adı alınmış. Başka bir ad seç.",
+}
+AGENT_ERRORS = {
+    "INVALID_NAME": "Ad kurala uymuyor: küçük harfle başlar, 2-32 karakter, sadece a-z, 0-9, _ ve -.",
+    "NAME_TAKEN": "Bu ad alınmış. Başka bir ad seç.",
+    "AGENT_LIMIT": f"En çok {html.MAX_AGENTS} agent ekleyebilirsin.",
+    "AGENT_NOT_FOUND": "Bu adda agent'ın yok.",
+}
+ADMIN = "admin"  # session principal of the admin; a user session holds the user id
+
+Principal = str | int
 
 
 class Sessions:
-    """Watch sessions in memory: SHA-256 of the cookie value -> expiry."""
+    """Watch sessions in memory: SHA-256 of the cookie value -> expiry and principal.
+
+    The principal is `ADMIN` or a user id (ADR-012).
+    """
 
     def __init__(self, clock: Any = time.monotonic) -> None:
         self._clock = clock
         self._expiry: dict[str, float] = {}
+        self._principal: dict[str, Principal] = {}
 
     @staticmethod
     def _key(sid: str) -> str:
         return hashlib.sha256(sid.encode("utf-8")).hexdigest()
 
-    def create(self) -> str:
+    def create(self, principal: Principal = ADMIN) -> str:
         self._prune()
         while len(self._expiry) >= MAX_SESSIONS:  # drop the oldest
-            del self._expiry[min(self._expiry, key=self._expiry.__getitem__)]
+            self._drop(min(self._expiry, key=self._expiry.__getitem__))
         sid = secrets.token_urlsafe(32)
-        self._expiry[self._key(sid)] = self._clock() + SESSION_TTL_S
+        key = self._key(sid)
+        self._expiry[key] = self._clock() + SESSION_TTL_S
+        self._principal[key] = principal
         return sid
 
-    def valid(self, sid: str | None) -> bool:
+    def principal(self, sid: str | None) -> Principal | None:
+        """`ADMIN`, a user id, or None when the session is unknown or expired."""
         if not sid:
-            return False
-        expiry = self._expiry.get(self._key(sid))
-        return expiry is not None and expiry > self._clock()
+            return None
+        key = self._key(sid)
+        expiry = self._expiry.get(key)
+        if expiry is None or expiry <= self._clock():
+            return None
+        return self._principal.get(key)
+
+    def valid(self, sid: str | None) -> bool:
+        return self.principal(sid) is not None
 
     def end(self, sid: str | None) -> None:
         if sid:
-            self._expiry.pop(self._key(sid), None)
+            self._drop(self._key(sid))
+
+    def end_user(self, user_id: int) -> None:
+        """End every session of the user (disabled account, new password)."""
+        for key in [k for k, p in self._principal.items() if p == user_id]:
+            self._drop(key)
+
+    def _drop(self, key: str) -> None:
+        self._expiry.pop(key, None)
+        self._principal.pop(key, None)
 
     def _prune(self) -> None:
         now = self._clock()
         for key in [k for k, v in self._expiry.items() if v <= now]:
-            del self._expiry[key]
+            self._drop(key)
 
 
 def _page(body: str, status: int = 200) -> HTMLResponse:
@@ -145,6 +187,15 @@ def _cross_site(request: Request) -> bool:
     return request.headers.get("sec-fetch-site", "same-origin") not in (
         "same-origin", "none",
     )
+
+
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "-"
 
 
 def _plus_days(stamp: str | None, days: int) -> str | None:
@@ -176,9 +227,10 @@ def _resume_seq(request: Request) -> int:
 class Watch:
     """The watch routes. `service` returns the running service."""
 
-    def __init__(self, admin_token: str, service: Any) -> None:
+    def __init__(self, admin_token: str, service: Any, public_url: str) -> None:
         self._token = admin_token.encode("utf-8")
         self._service = service
+        self._origin = _origin(public_url)
         self.sessions = Sessions()
         self._failures = RateLimiter(LOGIN_FAILURES_PER_MIN)
         self.streams = 0  # open event streams
@@ -188,48 +240,114 @@ class Watch:
             (html.ROOMS_PATH, ["GET"], self.rooms),
             (html.LOGIN_PATH, ["GET", "POST"], self.login),
             (html.LOGOUT_PATH, ["POST"], self.logout),
+            (html.JOIN_PREFIX + "{token}", ["GET", "POST"], self.join),
+            (html.ADMIN_PATH, ["GET"], self.admin),
+            (html.INVITES_PATH, ["POST"], self.invite),
+            ("/watch/admin/users/{user_id:int}/{action}", ["POST"], self.user_action),
+            (html.ADMIN_AGENTS_PATH, ["POST"], self.assign),
+            (html.AGENTS_PATH, ["GET", "POST"], self.agents),
+            (html.AGENTS_PATH + "/{name}/{action}", ["POST"], self.agent_action),
             ("/watch/static/{name}", ["GET"], self.static),
             ("/watch/rooms/{room}", ["GET"], self.room),
             ("/watch/rooms/{room}/events", ["GET"], self.events),
             ("/watch/rooms/{room}/files/{file_id}", ["GET"], self.download),
         ]
 
-    def _signed_in(self, request: Request) -> bool:
-        return self.sessions.valid(request.cookies.get(COOKIE))
+    def _principal(self, request: Request) -> Principal | None:
+        return self.sessions.principal(request.cookies.get(COOKIE))
+
+    async def _viewer(self, request: Request) -> str | db.User | None:
+        """ADMIN, the signed-in open user, or None (no session).
+
+        A disabled user's session ends here.
+        """
+        principal = self._principal(request)
+        if principal is None or principal == ADMIN:
+            return principal
+        user = await self._service().get_user(int(principal))
+        if user is None or user.disabled_at is not None:
+            self.sessions.end(request.cookies.get(COOKIE))
+            return None
+        return user
+
+    async def _hidden(self, viewer: str | db.User, room: str) -> bool:
+        """True if a user may not see the room: none of their agents is a member.
+
+        Access is decided in the service (ADR-012); the admin sees every room.
+        """
+        if not isinstance(viewer, db.User):
+            return False
+        return not await self._service().room_visible(viewer.id, room)
+
+    def _foreign(self, request: Request) -> bool:
+        """A POST that did not come from this server's own pages (ADR-012).
+
+        The `Origin` header must be the public URL's origin; browsers send it
+        on every form POST. `Sec-Fetch-Site` is checked too.
+        """
+        origin = request.headers.get("origin")
+        return _cross_site(request) or origin is None or origin.lower() != self._origin
+
+    def _start(self, principal: Principal, path: str = html.ROOMS_PATH) -> Response:
+        response = _redirect(path)
+        _set_cookie(response, self.sessions.create(principal))
+        return response
 
     # --- Session routes ------------------------------------------------------
 
     async def login(self, request: Request) -> Response:
         if request.method == "GET":
-            if self._signed_in(request):
+            if self._principal(request) is not None:
                 return _redirect(html.ROOMS_PATH)
             return _page(html.login_page())
-        if _cross_site(request):
-            return _page(html.login_page(LOGIN_ERROR), 403)
-        if self._failures.retry_after("login") is not None:
-            return _page(html.login_page(LOGIN_LIMITED), 429)
-        token = await self._form_token(request)
-        if token is None or not hmac.compare_digest(token.encode("utf-8"), self._token):
-            self._failures.record("login")
-            return _page(html.login_page(LOGIN_ERROR), 401)
-        response = _redirect(html.ROOMS_PATH)
-        _set_cookie(response, self.sessions.create())
-        return response
+        if self._foreign(request):
+            return _page(html.login_page(FOREIGN_ORIGIN), 403)
+        form = await self._form(request)
+        if form is None:
+            return _page(html.login_page(LOGIN_ERROR), 400)
+        if "token" in form:
+            return self._admin_login(request, form["token"])
+        username = form.get("username", "")
+        keys = (f"ip:{_client_ip(request)}", f"user:{username}")
+        if any(self._failures.retry_after(k) is not None for k in keys):
+            return _page(html.login_page(LOGIN_LIMITED, username=username), 429)
+        user = await self._service().authenticate(username, form.get("password", ""))
+        if user is None:
+            for k in keys:
+                self._failures.record(k)
+            return _page(html.login_page(LOGIN_ERROR, username=username), 401)
+        return self._start(user.id)
+
+    def _admin_login(self, request: Request, token: str) -> Response:
+        key = f"admin:{_client_ip(request)}"
+        if self._failures.retry_after(key) is not None:
+            return _page(html.login_page(admin_error=LOGIN_LIMITED), 429)
+        if not hmac.compare_digest(token.strip().encode("utf-8"), self._token):
+            self._failures.record(key)
+            return _page(html.login_page(admin_error=ADMIN_LOGIN_ERROR), 401)
+        return self._start(ADMIN)
 
     @staticmethod
-    async def _form_token(request: Request) -> str | None:
+    async def _form(request: Request) -> dict[str, str] | None:
+        """The urlencoded form body: one value per field. None if too big or malformed."""
         body = b""
         async for chunk in request.stream():
             body += chunk
             if len(body) > MAX_LOGIN_BODY:
                 return None
         try:
-            values = parse_qs(body.decode("utf-8"), max_num_fields=4).get("token", [])
+            fields = parse_qs(
+                body.decode("utf-8"), keep_blank_values=True, max_num_fields=MAX_FORM_FIELDS
+            )
         except (UnicodeDecodeError, ValueError):
             return None
-        return values[0].strip() if len(values) == 1 else None
+        if any(len(v) != 1 for v in fields.values()):
+            return None
+        return {k: v[0] for k, v in fields.items()}
 
     async def logout(self, request: Request) -> Response:
+        if self._foreign(request):
+            return Response("Yabancı kaynak.", status_code=403, headers=HEADERS)
         self.sessions.end(request.cookies.get(COOKIE))
         response = _redirect(html.LOGIN_PATH)
         _clear_cookie(response)
@@ -248,15 +366,219 @@ class Watch:
 
     # --- Read routes ---------------------------------------------------------
 
-    async def rooms(self, request: Request) -> Response:
-        if not self._signed_in(request):
+    # --- Accounts (ADR-012) ---------------------------------------------------
+
+    async def join(self, request: Request) -> Response:
+        """Invite (`register`) or reset link: `/watch/join/<token>`.
+
+        The token is a credential in the path, like a file ticket: app.py
+        masks it in the access log, and `Referrer-Policy: no-referrer` keeps
+        it out of other sites' logs.
+        """
+        token = request.path_params["token"]
+        service: Service = self._service()
+        found = await service.open_link(token)
+        if found is None:
+            return _page(html.link_invalid_page(), 410)
+        invite, user = found
+        username = user.username if user is not None else ""
+        if request.method == "GET":
+            return _page(html.join_page(invite.purpose, username=username))
+        if self._foreign(request):
+            return _page(html.join_page(invite.purpose, username=username, error=FOREIGN_ORIGIN), 403)
+        form = await self._form(request) or {}
+        password = form.get("password", "")
+        if invite.purpose == "register":
+            username = form.get("username", "").strip()
+        if password != form.get("password_confirm", ""):
+            return _page(html.join_page(invite.purpose, username=username, error=PASSWORDS_DIFFER), 400)
+        try:
+            if invite.purpose == "register":
+                user = await service.register(token, username, password)
+            else:
+                user = await service.reset_password(token, password)
+                self.sessions.end_user(user.id)
+        except ServiceError as err:
+            if err.code == "LINK_INVALID":
+                return _page(html.link_invalid_page(), 410)
+            message = JOIN_ERRORS.get(err.code, err.message)
+            return _page(html.join_page(invite.purpose, username=username, error=message), 400)
+        return self._start(user.id)
+
+    async def admin(self, request: Request) -> Response:
+        principal = self._principal(request)
+        if principal is None:
             return _redirect(html.LOGIN_PATH)
+        if principal != ADMIN:
+            return _page(html.missing_page(user=True), 404)
+        return await self._admin_page()
+
+    async def _admin_page(
+        self, new_link: html.NewLink | None = None, notice: str | None = None, status: int = 200
+    ) -> Response:
+        rows = [
+            html.UserRow(
+                id=u.id, username=u.username, created_at=u.created_at,
+                disabled_at=u.disabled_at, agent_count=n,
+            )
+            for u, n in await self._service().user_rows()
+        ]
+        unowned = await self._service().unowned_agents()
+        return _page(
+            html.admin_page(rows, new_link=new_link, notice=notice, unowned=unowned), status
+        )
+
+    def _admin_post(self, request: Request) -> Response | None:
+        """None if this is an admin POST from our own page, else the refusal."""
+        principal = self._principal(request)
+        if principal is None:
+            return _redirect(html.LOGIN_PATH)
+        if principal != ADMIN:
+            return _page(html.missing_page(user=True), 404)
+        if self._foreign(request):
+            return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
+        return None
+
+    def _link(self, token: str, invite: db.Invite, username: str | None) -> html.NewLink:
+        return html.NewLink(
+            url=f"{self._origin}{html.JOIN_PREFIX}{token}",
+            purpose=invite.purpose, expires_at=invite.expires_at, username=username,
+        )
+
+    async def invite(self, request: Request) -> Response:
+        refused = self._admin_post(request)
+        if refused is not None:
+            return refused
+        token, invite = await self._service().create_link("register")
+        return await self._admin_page(new_link=self._link(token, invite, None))
+
+    async def user_action(self, request: Request) -> Response:
+        refused = self._admin_post(request)
+        if refused is not None:
+            return refused
+        service: Service = self._service()
+        user_id: int = request.path_params["user_id"]
+        action = request.path_params["action"]
+        user = await service.get_user(user_id)
+        if user is None or action not in ("reset", "disable"):
+            return _page(html.missing_page(user=True), 404)
+        if action == "disable":
+            await service.disable_user(user_id)
+            self.sessions.end_user(user_id)
+            return await self._admin_page(notice=f"{user.username} hesabı kapatıldı.")
+        try:
+            token, invite = await service.create_link("reset", user_id)
+        except ServiceError:
+            return await self._admin_page(notice=f"{user.username} hesabı kapalı.", status=409)
+        return await self._admin_page(new_link=self._link(token, invite, user.username))
+
+    async def assign(self, request: Request) -> Response:
+        """Admin gives an unowned agent name (registered before accounts) to a user."""
+        refused = self._admin_post(request)
+        if refused is not None:
+            return refused
+        form = await self._form(request) or {}
+        name = form.get("name", "")
+        try:
+            agent = await self._service().assign_agent(int(form.get("user_id", "")), name)
+        except (ValueError, ServiceError):
+            return await self._admin_page(notice=f"{name} atanamadı.", status=409)
+        user = await self._service().get_user(agent.owner_id)  # type: ignore[arg-type]
+        owner = user.username if user is not None else ""
+        return await self._admin_page(notice=f"{name} adı {owner} kullanıcısına atandı.")
+
+    # --- Agent names and tokens (ADR-012) ----------------------------------------
+
+    async def _user(self, request: Request) -> db.User | Response:
+        """The signed-in open user, or the response for anyone else.
+
+        No session: login page. Admin: 404 (the admin has no agents). A
+        disabled user's session ends. A POST must come from our own pages.
+        """
+        user = await self._viewer(request)
+        if user is None:
+            return _redirect(html.LOGIN_PATH)
+        if not isinstance(user, db.User):
+            return _page(html.missing_page(admin=True), 404)
+        if request.method == "POST" and self._foreign(request):
+            return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
+        return user
+
+    async def _agents_page(
+        self,
+        user: db.User,
+        *,
+        new_token: html.NewToken | None = None,
+        error: str | None = None,
+        notice: str | None = None,
+        name: str = "",
+        status: int = 200,
+    ) -> Response:
+        rows = [
+            html.AgentRow(
+                name=a.name, created_at=a.created_at, last_seen=a.last_seen,
+                token_created_at=t.created_at if t else None,
+                token_last_used_at=t.last_used_at if t else None,
+            )
+            for a, t in await self._service().agent_rows(user.id)
+        ]
+        body = html.agents_page(
+            user.username, rows, new_token=new_token, error=error, notice=notice, name=name
+        )
+        return _page(body, status)
+
+    async def agents(self, request: Request) -> Response:
+        """GET: the user's agent names. POST: add a name (form field `name`)."""
+        user = await self._user(request)
+        if isinstance(user, Response):
+            return user
+        if request.method == "GET":
+            return await self._agents_page(user)
+        form = await self._form(request) or {}
+        name = form.get("name", "").strip()
+        try:
+            await self._service().add_agent(user.id, name)
+        except ServiceError as err:
+            message = AGENT_ERRORS.get(err.code, err.message)
+            return await self._agents_page(user, error=message, name=name, status=400)
+        return await self._agents_page(user, notice=f"{name} eklendi. Şimdi token üret.")
+
+    async def agent_action(self, request: Request) -> Response:
+        """`token`: new token, shown once in this response only. `revoke`: revoke the live token."""
+        user = await self._user(request)
+        if isinstance(user, Response):
+            return user
+        name = request.path_params["name"]
+        action = request.path_params["action"]
+        service: Service = self._service()
+        try:
+            if action == "token":
+                token = await service.issue_agent_token(user.id, name)
+                return await self._agents_page(user, new_token=html.NewToken(agent=name, token=token))
+            if action == "revoke":
+                done = await service.revoke_agent_token(user.id, name)
+                notice = f"{name} token'ı iptal edildi." if done else f"{name} için geçerli token yok."
+                return await self._agents_page(user, notice=notice)
+        except ServiceError as err:
+            message = AGENT_ERRORS.get(err.code, err.message)
+            return await self._agents_page(user, error=message, status=404)
+        return _page(html.missing_page(user=True), 404)
+
+    async def rooms(self, request: Request) -> Response:
+        viewer = await self._viewer(request)
+        if viewer is None:
+            return _redirect(html.LOGIN_PATH)
+        user = isinstance(viewer, db.User)
         status = request.query_params.get("status")
         if status not in ("open", "closed"):
             status = None
         service: Service = self._service()
+        if isinstance(viewer, db.User):
+            rooms = await service.visible_rooms(viewer.id)
+        else:
+            async with service.db.read() as c:
+                rooms = await db.list_rooms(c)
         async with service.db.read() as c:
-            rooms = await db.list_rooms(c)
             rows = [await self._row(c, service, r) for r in rooms]
         counts = html.RoomCounts(
             open=sum(r.status == "open" for r in rows),
@@ -264,7 +586,7 @@ class Watch:
         )
         shown = [r for r in rows if status is None or r.status == status]
         shown.sort(key=lambda r: r.last_message_at or r.created_at, reverse=True)
-        return _page(html.rooms_page(shown, counts, status))
+        return _page(html.rooms_page(shown, counts, status, user=user))
 
     @staticmethod
     async def _row(c: Any, service: Service, r: db.Room) -> html.RoomRow:
@@ -288,13 +610,16 @@ class Watch:
         )
 
     async def room(self, request: Request) -> Response:
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
+        user = isinstance(viewer, db.User)
         name = request.path_params["room"]
-        page = await self._load(self._service(), name)
+        # A room the user may not see is reported like a missing one (ADR-012).
+        page = None if await self._hidden(viewer, name) else await self._load(self._service(), name)
         if page is None:
-            return _page(html.not_found_page(name), 404)
-        return _page(html.room_page(page))
+            return _page(html.not_found_page(name, user=user), 404)
+        return _page(html.room_page(page, user=user))
 
     async def _load(self, service: Service, name: str) -> html.RoomPage | None:
         found = await transcript.load(service.db, name)
@@ -345,11 +670,12 @@ class Watch:
 
     async def events(self, request: Request) -> Response:
         # EventSource cannot follow a login redirect: plain status codes here.
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return Response("Oturum yok.", status_code=401, headers=HEADERS)
         name = request.path_params["room"]
         service: Service = self._service()
-        if await self._load(service, name) is None:
+        if await self._hidden(viewer, name) or await self._load(service, name) is None:
             return Response("Oda bulunamadı.", status_code=404, headers=HEADERS)
         if self.streams >= MAX_STREAMS:
             return Response("Çok fazla canlı bağlantı.", status_code=503, headers=HEADERS)
@@ -398,13 +724,16 @@ class Watch:
             self.streams -= 1
 
     async def download(self, request: Request) -> Response:
-        if not self._signed_in(request):
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
         room = request.path_params["room"]
         file_id = request.path_params["file_id"]
         service: Service = self._service()
-        async with service.db.read() as c:
-            f = await db.get_file(c, file_id)
+        f = None
+        if not await self._hidden(viewer, room):
+            async with service.db.read() as c:
+                f = await db.get_file(c, file_id)
         path: Path | None = None
         if f is not None and f.room == room and f.status == "ready" and service.files is not None:
             try:

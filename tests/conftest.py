@@ -9,11 +9,40 @@ from typing import Any
 import pytest
 import uvicorn
 
+from ainegmcp import accounts, db
 from ainegmcp.app import create_app
 from ainegmcp.config import load_settings
+from ainegmcp.db import Database
 
-TOKEN = "t" * 64
 ADMIN_TOKEN = "a" * 64
+TEST_PASSWORD_HASH = "scrypt$16384$8$1$00$00"  # never matches; tests do not sign in with it
+
+# Base URL of each running test server -> its app.
+APPS: dict[str, Any] = {}
+
+
+def server_db(base_url: str) -> Database:
+    """The running test server's database (same connection and lock as the app)."""
+    return APPS[base_url].state.runtime.get_service().db
+
+
+async def agent_token(base_url: str, name: str, *, owner: str = "tester") -> str:
+    """Give `name` to user `owner` in the test server's database and return its token.
+
+    The token is `aineg_test_<name>`, the same on every call.
+    """
+    token = f"{accounts.AGENT_TOKEN_PREFIX}test_{name}"
+    h = accounts.token_hash(token)
+    async with server_db(base_url).transaction() as c:
+        user = await db.get_user_by_name(c, owner)
+        if user is None:
+            user = await db.create_user(c, owner, TEST_PASSWORD_HASH)
+        if await db.claim_agent(c, name, user.id) is None:
+            await c.execute("UPDATE agents SET owner_id = ? WHERE name = ?", (user.id, name))
+        live = await db.live_agent_token(c, name)
+        if live is None or live.token_hash != h:
+            await db.issue_agent_token(c, h, name)
+    return token
 
 
 @contextlib.asynccontextmanager
@@ -23,7 +52,6 @@ async def serve(
     """Run the app; `apps`, if given, receives the app object (for its state)."""
     settings = load_settings(
         _env_file=None,  # a developer's local .env must not leak into tests
-        access_token=TOKEN,
         public_url="http://localhost:8000",
         db_path=tmp_path / "test.db",
         files_dir=tmp_path / "files",
@@ -44,9 +72,12 @@ async def serve(
         await asyncio.sleep(0.01)
     assert server.started
     port = server.servers[0].sockets[0].getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    APPS[url] = app
     try:
-        yield f"http://127.0.0.1:{port}"
+        yield url
     finally:
+        APPS.pop(url, None)
         server.should_exit = True
         await asyncio.wait_for(task, 10)
 

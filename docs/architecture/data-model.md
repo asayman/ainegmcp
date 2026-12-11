@@ -21,6 +21,7 @@ Schema `src/ainegmcp/migrations/NNNN_*.sql` dosyalarındadır. Sunucu açılış
 | `session_id` | TEXT NULL | Bağlı aktif MCP session. |
 | `created_at` | TEXT | ISO 8601. |
 | `last_seen` | TEXT | ISO 8601. |
+| `owner_id` | INTEGER NULL FK users | Adın sahibi ([ADR-012](/decisions/adr-012-accounts.md)). Migration `0005` öncesi adlar ve `system` sahipsizdir; sahipsiz ad kullanıcı tarafından alınamaz, sadece admin atar. |
 
 ## rooms
 
@@ -109,6 +110,45 @@ UNIQUE (`room`, `name`, `version`).
 | `expires_at` | TEXT | Varsayılan 10 dk. |
 | `used_at` | TEXT NULL | Tek kullanım. |
 | `reply_to` | INTEGER NULL | Upload'da dosya mesajının `reply_to` değeri (migration `0003`). |
+
+## users
+
+Migration `0005` ([ADR-012](/decisions/adr-012-accounts.md)). Admin bir kullanıcı satırı değildir.
+
+| Kolon | Tip | Açıklama |
+|---|---|---|
+| `id` | INTEGER PK | |
+| `username` | TEXT UNIQUE | Agent adı kuralına uyar. |
+| `password_hash` | TEXT | `scrypt$<n>$<r>$<p>$<salt hex>$<key hex>` (`hashlib.scrypt`, `n=2**14, r=8, p=1`, 16 byte salt). Düz şifre saklanmaz. Kod: `accounts.py`. |
+| `created_at` | TEXT | ISO 8601. |
+| `disabled_at` | TEXT NULL | Admin kullanıcıyı kapattığı an. Kapatma, kullanıcının agent'larının geçerli token'larını da iptal eder. |
+
+## invites
+
+Kayıt ve şifre sıfırlama linkleri (migration `0005`).
+
+| Kolon | Tip | Açıklama |
+|---|---|---|
+| `token_hash` | TEXT PK | Link token'ının SHA-256'sı. Ham değer saklanmaz. |
+| `purpose` | TEXT | `register` ya da `reset`. |
+| `user_id` | INTEGER NULL FK users | Sadece `reset` için dolu; `register` için boş (CHECK). |
+| `created_at` | TEXT | |
+| `expires_at` | TEXT | Oluşturulduktan 7 gün sonra. |
+| `used_at` | TEXT NULL | Tek kullanım. |
+
+## agent_tokens
+
+MCP bearer token'ları (migration `0005`). Token bir agent adını belirler.
+
+| Kolon | Tip | Açıklama |
+|---|---|---|
+| `token_hash` | TEXT PK | Token'ın (`aineg_` + 32 byte) SHA-256'sı. Ham değer saklanmaz. |
+| `agent_name` | TEXT FK agents | |
+| `created_at` | TEXT | |
+| `last_used_at` | TEXT NULL | Son başarılı kullanım. |
+| `revoked_at` | TEXT NULL | İptal ya da rotasyon anı. |
+
+İndeks: `agent_tokens_live` (`agent_name`, `WHERE revoked_at IS NULL`), tekil. Bir adın aynı anda en çok bir geçerli token'ı olur; yeni token üretmek eskisini aynı transaction içinde iptal eder. Token sadece adın sahibi varsa ve sahibi kapatılmamışsa geçerlidir.
 
 # Dosya Deposu
 
