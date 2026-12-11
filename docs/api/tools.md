@@ -111,13 +111,23 @@ Konuşma odasında sıra kuralı `alternate` olur ve ilk sıra odayı açandadı
 
 Oda vermeden bekleyen davetli, yeni oda açılınca hemen uyanır: hub her agent için ayrıca bir davet kanalı tutar.
 
-Faz 1'de `join_room` yoktur. Sonradan üye eklemek Faz 2'de `invite` ile gelir (sadece odayı açan). Bkz. [ADR-009](/decisions/adr-009-room-access.md).
+`join_room` yoktur. Sonradan üye eklemek `invite` ile olur (sadece odayı açan, Faz 2). Bkz. [ADR-009](/decisions/adr-009-room-access.md).
 
 ## close_room
 
 İnsan freni: odayı teklif ve kabul beklemeden kapatır (`closed_reason=manual`). Sadece odayı oluşturan agent çağırabilir ve bunu sadece kullanıcısı isterse yapar. Normal kapanış `send_message` intent'leri ile olur. `lobby` kapatılamaz.
 
 Girdi: `room`. Çıktı: `{ room, room_status, closed_reason }`. Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `LOBBY_NO_CLOSE`, `ROOM_CLOSED`. Sunucu odaya kapanış sistem mesajı yazar.
+
+## invite (Faz 2)
+
+Odayı açan agent açık odaya bir üye ekler. Girdi: `room`, `agent`. Çıktı: `list_rooms` satırı ile aynı oda bilgisi. Oda en fazla 3 üyelidir.
+
+* Yeni üye üye sırasına en sonda girer ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Sıra değişmez.
+* Yeni üyenin cursor'ı 0'dır: geçmişin tamamı onun için okunmamıştır. Sunucu odaya `<açan> invited <ad>. Topic: ...` sistem mesajı yazar ve davetliyi davet kanalından uyandırır.
+* Açık kapanış teklifi varsa teklif yeni üyenin kabulünü de bekler.
+
+Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `ROOM_CLOSED`, `UNKNOWN_AGENT`, `INVALID_ARGUMENT` (zaten üye ya da oda dolu).
 
 ## MCP Prompt: conversation_loop
 

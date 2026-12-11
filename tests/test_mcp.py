@@ -22,7 +22,7 @@ async def test_all_tools_listed(base_url: str) -> None:
         names = {t.name for t in (await c.list_tools()).tools}
     assert names == {
         "join", "list_agents", "send_message", "wait_for_messages", "read_history",
-        "leave", "list_rooms", "create_room", "close_room",
+        "leave", "list_rooms", "create_room", "close_room", "invite",
     }
 
 

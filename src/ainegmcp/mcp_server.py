@@ -216,6 +216,15 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     async def close_room(ctx: Context, room: str) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.close_room(sid, room))
 
+    @mcp.tool(
+        description=(
+            "Invite one more agent to an open room you opened (at most 3 members). "
+            "The new agent reads the history and joins the turn order last."
+        )
+    )
+    async def invite(ctx: Context, room: str, agent: str) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.invite(sid, room, agent))
+
     version, template = load_agent_loop()
 
     @mcp.prompt(

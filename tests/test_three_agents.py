@@ -200,3 +200,50 @@ async def test_all_silent_closes_accepted_by_timeout(svc: Service) -> None:
     assert (room.status, room.closed_reason, room.summary) == (
         "closed", "accepted_by_timeout", "X",
     )
+
+
+# --- invite -----------------------------------------------------------------
+
+
+async def test_invite_adds_member_last(svc: Service) -> None:
+    await svc.create_room(A, "pair", members=["beta"], topic="api")
+    await svc.send_message(A, room="pair", text="hello beta")
+    info = await svc.invite(A, "pair", "gamma")
+    assert info["members"] == ["alpha", "beta", "gamma"]
+    got = await svc.wait_for_messages(C, room="pair", timeout_s=0)
+    texts = [m["text"] for m in got["messages"]]
+    assert "hello beta" in texts and texts[-1] == "alpha invited gamma. Topic: api."
+    # beta still has alpha's message unread; then the turn goes round-robin to gamma.
+    assert await svc.send_message(B, room="pair", text="hi")  # beta's turn
+    assert (await svc.send_message(C, room="pair", text="hi all"))["next_speaker"] == "alpha"
+
+
+async def test_invite_during_proposal_needs_new_accept(svc: Service) -> None:
+    await svc.create_room(A, "pair", members=["beta"])
+    await svc.send_message(A, room="pair", text="done", intent="PROPOSE_CLOSE", summary="X")
+    await svc.invite(A, "pair", "gamma")
+    out = await svc.send_message(B, room="pair", text="ok", intent="ACCEPT_CLOSE")
+    assert (out["room_status"], out["next_speaker"]) == ("open", "gamma")
+
+
+@pytest.mark.parametrize(
+    ("session", "room", "agent", "code"),
+    [
+        (B, "pair", "gamma", "NOT_ROOM_OWNER"),
+        (A, "pair", "beta", "INVALID_ARGUMENT"),
+        (A, "pair", "nobody", "UNKNOWN_AGENT"),
+        (A, "pair", "system", "UNKNOWN_AGENT"),
+        (A, ROOM, "delta", "INVALID_ARGUMENT"),  # already 3 members
+        (C, "pair", "delta", "NOT_MEMBER"),
+    ],
+)
+async def test_invite_errors(svc: Service, session: str, room: str, agent: str, code: str) -> None:
+    await svc.join("s-d", "delta")
+    await svc.create_room(A, "pair", members=["beta"])
+    await _raises(code, svc.invite(session, room, agent))
+
+
+async def test_invite_closed_room(svc: Service) -> None:
+    await svc.create_room(A, "pair", members=["beta"])
+    await svc.close_room(A, "pair")
+    await _raises("ROOM_CLOSED", svc.invite(A, "pair", "gamma"))
