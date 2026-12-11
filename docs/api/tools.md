@@ -141,7 +141,7 @@ Akış ayrıntısı: [Dosya Paylaşımı](/architecture/file-sharing.md).
 
 ## list_files
 
-Girdi: `room`. Çıktı: `[{ name, version, versions, size, mime, uploader, note, created_at }]` (her ad için son sürüm).
+Girdi: `room`. Çıktı: `[{ name, version, versions, size, mime, uploader, note, created_at }]`. Her ad için son `ready` sürüm, ada göre sıralı. `versions` o adın okunabilir sürüm sayısıdır. Yüklemesi bitmemiş (`pending`) ve silinmiş sürümler görünmez. Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`.
 
 ## upload_text_file
 

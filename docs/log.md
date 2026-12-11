@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-11 (32)
+* **Update**: Faz 3, Görev 1: `src/ainegmcp/files.py` (dosya adı kuralı, oda klasörü deposu) ve `list_files` tool'u. Kurala uymayan ad düzeltilmez, `INVALID_FILENAME` döner. Diskte yol `<AINEG_FILES_DIR>/<oda>/<file_id>`. [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md).
+
 ## 2026-12-11 (31)
 * **Creation**: [Faz 3 İş Listesi](/plan/phase-3-tasks.md): dosya paylaşımı için 11 görev. Kabul testleri T-11 – T-15.
 * **Decision**: Dosya boyutu sınırı şimdilik 20 MB (`AINEG_MAX_FILE_MB` varsayılanı 50'den 20'ye indi; kullanıcı kararı). [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Transport](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi.

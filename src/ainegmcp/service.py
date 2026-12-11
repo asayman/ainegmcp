@@ -33,6 +33,7 @@ from ainegmcp import db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
 from ainegmcp.errors import ServiceError
+from ainegmcp.files import FileStore
 from ainegmcp.hub import Hub
 from ainegmcp.protocol import INTENTS, ProtocolSettings
 
@@ -156,9 +157,11 @@ class Service:
         limits: Limits | None = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        files: FileStore | None = None,
     ) -> None:
         self.db = database
         self.hub = hub
+        self.files = files
         self.limits = limits or Limits()
         self._rate = RateLimiter(self.limits.rate_per_min, clock)
         self._waiting: Counter[str] = Counter()
@@ -642,6 +645,33 @@ class Service:
             await self._member_room(c, room, agent.name)
             msgs = await db.recent_messages(c, room, limit=limit, before_seq=before_seq)
         return {"room": room, "messages": [_message_dict(m) for m in msgs]}
+
+    # --- files --------------------------------------------------------------
+
+    async def list_files(self, session_id: str, room: str) -> list[dict[str, Any]]:
+        """The room folder: the newest ready version of each name, by name."""
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            await self._member_room(c, room, agent.name)
+            records = await db.list_files(c, room)
+        newest: dict[str, db.FileRecord] = {}
+        versions: Counter[str] = Counter()
+        for f in records:  # ordered by name, then version
+            newest[f.name] = f
+            versions[f.name] += 1
+        return [
+            {
+                "name": f.name,
+                "version": f.version,
+                "versions": versions[f.name],
+                "size": f.size,
+                "mime": f.mime,
+                "uploader": f.uploader,
+                "note": f.note,
+                "created_at": f.created_at,
+            }
+            for f in newest.values()
+        ]
 
     async def wait_for_messages(
         self,

@@ -198,6 +198,15 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             ctx, lambda s, sid: s.read_history(sid, room, before_seq=before_seq, limit=limit)
         )
 
+    @mcp.tool(
+        description=(
+            "List the files of a room folder: the newest version of each name, "
+            "with size, type, uploader and note."
+        )
+    )
+    async def list_files(ctx: Context, room: str) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.list_files(sid, room))
+
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.leave(sid), auto_join=False)

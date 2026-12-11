@@ -41,6 +41,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ainegmcp import transcript
 from ainegmcp.config import Settings
 from ainegmcp.db import Database
+from ainegmcp.files import FileStore
 from ainegmcp.hub import Hub
 from ainegmcp.mcp_server import build_mcp
 from ainegmcp.service import Limits, Service
@@ -193,7 +194,12 @@ class Runtime:
         database = await Database.open(self.settings.db_path)
         sweeper: asyncio.Task[None] | None = None
         try:
-            service = Service(database, Hub(), Limits.from_settings(self.settings))
+            service = Service(
+                database,
+                Hub(),
+                Limits.from_settings(self.settings),
+                files=FileStore(self.settings.files_dir),
+            )
             await service.start()
             self.service = service
             sweeper = asyncio.create_task(service.run_sweeper(), name="ainegmcp-sweeper")

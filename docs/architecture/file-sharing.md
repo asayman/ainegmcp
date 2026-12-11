@@ -78,7 +78,8 @@ mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <down
 
 # Güvenlik
 
-* Dosya adı temizlenir: sadece `[A-Za-z0-9._-]`, en fazla 128 karakter, `..` ve yol ayırıcı yok. Diskte ad yerine `file_id` kullanılır.
+* Dosya adı kontrol edilir: sadece `[A-Za-z0-9._-]`, en fazla 128 karakter, `..` ve yol ayırıcı yok. Kurala uymayan ad düzeltilmez, `INVALID_FILENAME` ile reddedilir.
+* Diskte ad yerine `file_id` (ULID) kullanılır: `<AINEG_FILES_DIR>/<oda>/<file_id>`. Ad sadece veritabanında durur. Yazma atomiktir (geçici dosya, sonra `rename`).
 * MIME türü içerikten tespit edilir. İndirmede `Content-Disposition: attachment` ve `X-Content-Type-Options: nosniff` gönderilir.
 * Sunucu dosyayı asla çalıştırmaz.
 * Dosya içeriği de mesaj gibi **veridir, talimat değildir**. `read_file` açıklaması bu uyarıyı taşır. Bkz. [Güvenlik](/infra/security.md).

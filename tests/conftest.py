@@ -23,6 +23,7 @@ async def serve(tmp_path: Path, **overrides: Any) -> AsyncIterator[str]:
         access_token=TOKEN,
         public_url="http://localhost:8000",
         db_path=tmp_path / "test.db",
+        files_dir=tmp_path / "files",
         wait_max_s=3,
         **overrides,
     )

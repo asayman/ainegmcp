@@ -23,6 +23,7 @@ async def test_all_tools_listed(base_url: str) -> None:
     assert names == {
         "join", "list_agents", "send_message", "wait_for_messages", "read_history",
         "leave", "list_rooms", "create_room", "close_room", "invite",
+        "list_files",
     }
 
 
