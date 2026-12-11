@@ -21,6 +21,10 @@ File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
 `get_download_url`. The single-use ticket in the path is the credential, so
 `/files/` paths need no access token: an agent's shell `curl` does not have it.
 `TicketMask` keeps those tickets out of the access log.
+
+Watch pages: `/watch` (watch.py) is the admin's read-only browser view. The
+browser has no bearer token, so `BearerAuth` lets these paths through and
+`watch.Watch` checks its own session cookie. Mounted only with an admin token.
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ from ainegmcp.hub import Hub
 from ainegmcp.mcp_server import build_mcp
 from ainegmcp.errors import ServiceError
 from ainegmcp.service import Limits, Service
+from ainegmcp.watch import Watch
 
 MCP_PATH = "/mcp"
 PROTOCOL_HEADER = b"mcp-protocol-version"
@@ -60,8 +65,13 @@ MAX_PROBE_BODY = 64 * 1024
 AUTH_HEADER = b"authorization"
 PUBLIC_PATHS = frozenset({"/healthz"})
 TICKET_PREFIXES = ("/files/up/", "/files/down/")  # the ticket is the credential
+WATCH_PATH = "/watch"  # browser pages: the watch session cookie is the credential
 ADMIN_PREFIX = "/transcript/"
 METRICS_PATH = "/metrics"
+
+
+def is_watch_path(path: str) -> bool:
+    return path == WATCH_PATH or path.startswith(WATCH_PATH + "/")
 
 
 def is_admin_path(path: str) -> bool:
@@ -104,7 +114,8 @@ class BearerAuth:
     """Require `Authorization: Bearer <token>` on HTTP requests.
 
     Pure ASGI (not BaseHTTPMiddleware) so SSE streams pass through untouched.
-    Paths in `public_paths` need no token. Non-HTTP scopes (lifespan) pass.
+    Paths in `public_paths` need no token, nor do ticket paths and `/watch`
+    pages (watch.py checks its own session cookie). Non-HTTP scopes pass.
     With an admin token, admin paths (`is_admin_path`) take only that token
     (access token: 403); every other path takes only the access token.
     """
@@ -126,6 +137,7 @@ class BearerAuth:
             scope["type"] != "http"
             or scope["path"] in self.public_paths
             or scope["path"].startswith(TICKET_PREFIXES)
+            or is_watch_path(scope["path"])
         ):
             await self.app(scope, receive, send)
             return
@@ -360,6 +372,9 @@ def create_app(settings: Settings) -> Starlette:
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
         mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
+        watch = Watch(admin_token, runtime.get_service)
+        for path, methods, endpoint in watch.routes():
+            mcp.custom_route(path, methods=methods)(endpoint)
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         json_response=False,  # SSE: sse-starlette pings every 15 s during long waits

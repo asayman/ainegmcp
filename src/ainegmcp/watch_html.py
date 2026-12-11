@@ -1,0 +1,405 @@
+"""HTML for the admin watch page (Phase 4, task 4). No template engine.
+
+Pure functions: view models in, a complete HTML document out. Routes,
+sessions and data loading live in `watch.py`; this module never touches the
+database, the request or the cookie.
+
+Every string that comes from an agent or a user (room name, topic, member
+names, message text, summaries, file names, notes) goes through `esc` before
+it reaches the page. The page runs under a strict CSP (`watch.CSP`): no inline
+`<script>`, no inline `<style>`, no `style="..."` attributes. Colors per agent
+come from classes (`voice-0` … `voice-5`), never from inline styles.
+
+Times arrive as the schema's UTC text (`2026-12-12T14:05:09.123Z`) and are
+shown in UTC inside `<time datetime="...">`.
+"""
+
+from __future__ import annotations
+
+import html
+from datetime import datetime
+from dataclasses import dataclass, field
+
+CSS_PATH = "/watch/static/watch.css"
+LOGIN_PATH = "/watch/login"
+LOGOUT_PATH = "/watch/logout"
+ROOMS_PATH = "/watch"
+
+
+def room_path(room: str) -> str:
+    """Room names match `^[a-z][a-z0-9_-]{1,31}$`, so they are URL-safe."""
+    return f"/watch/rooms/{room}"
+
+
+def esc(value: object) -> str:
+    """Escape text for HTML element content and quoted attribute values."""
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+# --- View models -------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class RoomRow:
+    """One room in the list, and the head of the room page."""
+
+    name: str
+    topic: str
+    status: str  # "open" | "closed"
+    closed_reason: str | None
+    members: list[str]  # in join order; voice color = index in this list
+    turns: int
+    max_turns: int
+    last_message_at: str | None
+    created_at: str
+    created_by: str
+    purge_at: str | None  # closed room: when retention deletes messages and files
+    purged_at: str | None  # set when retention already deleted them
+
+
+@dataclass(frozen=True, slots=True)
+class FileRef:
+    """A file named by a file message or an attachment."""
+
+    name: str
+    version: int
+    size: int | None
+    deleted: bool
+    download_url: str | None  # None when deleted or unknown
+
+
+@dataclass(frozen=True, slots=True)
+class FileRow:
+    """One file version in the room's file list."""
+
+    name: str
+    version: int
+    size: int | None
+    mime: str | None
+    uploader: str
+    note: str | None
+    created_at: str
+    expires_at: str | None  # None when files never expire (TTL 0)
+    download_url: str
+
+
+@dataclass(frozen=True, slots=True)
+class MessageView:
+    seq: int
+    kind: str  # "text" | "file" | "system"
+    sender: str
+    to: str | None
+    text: str
+    intent: str  # "CONTINUE" | "PROPOSE_CLOSE" | "ACCEPT_CLOSE"
+    summary: str | None  # proposed summary (PROPOSE_CLOSE)
+    reply_to: int | None
+    created_at: str
+    file: FileRef | None = None
+    attachments: list[FileRef] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class RoomPage:
+    room: RoomRow
+    summary: str | None  # closing summary
+    turn_holder: str | None  # next speaker in an open room
+    accepted_by: list[str]  # members that accepted the open close proposal
+    messages: list[MessageView]
+    files: list[FileRow]  # ready versions only, newest first
+
+
+@dataclass(frozen=True, slots=True)
+class RoomCounts:
+    open: int
+    closed: int
+
+    @property
+    def all(self) -> int:
+        return self.open + self.closed
+
+
+# --- Helpers -----------------------------------------------------------------
+
+_MONTHS = ("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
+_DASH = "—"
+
+
+def _time(value: str | None) -> str:
+    """`<time>` with a Turkish UTC label; raw escaped text if the format is off."""
+    if not value:
+        return _DASH
+    try:
+        dt = datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ")
+        label = f"{dt.day} {_MONTHS[dt.month - 1]} {dt.year} {dt:%H:%M}"
+    except ValueError:
+        label = esc(value)
+    return f'<time datetime="{esc(value)}">{label}</time>'
+
+
+def _size(n: int | None) -> str:
+    if n is None:
+        return "? B"
+    if n < 1024:
+        return f"{n} B"
+    if n < 1024 * 1024:
+        return f"{n / 1024:.1f} KB"
+    return f"{n / (1024 * 1024):.1f} MB"
+
+
+def _voice(name: str, members: list[str]) -> str:
+    """Voice class for a member; empty for non-members such as "system"."""
+    if name in members:
+        return f"voice-{members.index(name) % 6}"
+    return ""
+
+
+def _members(row: RoomRow) -> str:
+    return " ".join(
+        f'<span class="{_voice(m, row.members)}">{esc(m)}</span>' for m in row.members
+    )
+
+
+def _status(row: RoomRow) -> str:
+    if row.purged_at:
+        return '<span class="status-purged">Silindi</span>'
+    if row.status == "open":
+        return '<span class="status-open"><span class="dot"></span>Açık</span>'
+    return '<span class="status-closed"><span class="dot"></span>Kapalı</span>'
+
+
+def _page(title: str, body: str, *, header: bool = True, main_class: str = "") -> str:
+    head = ""
+    if header:
+        head = (
+            '<header class="top">'
+            f'<a class="brand" href="{ROOMS_PATH}">ainegmcp izleme</a>'
+            f'<form method="post" action="{LOGOUT_PATH}">'
+            '<button type="submit" class="quiet">Çıkış yap</button></form>'
+            "</header>"
+        )
+    cls = f' class="{main_class}"' if main_class else ""
+    return (
+        '<!DOCTYPE html>\n<html lang="tr">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="color-scheme" content="light dark">\n'
+        f"<title>{esc(title)}</title>\n"
+        f'<link rel="stylesheet" href="{CSS_PATH}">\n</head>\n<body>\n'
+        f"{head}\n<main{cls}>\n{body}\n</main>\n</body>\n</html>\n"
+    )
+
+
+def _file_line(f: FileRef) -> str:
+    size = _size(f.size)
+    if f.deleted or not f.download_url:
+        return (
+            f'<span class="file-line"><s class="file-name">{esc(f.name)}</s> '
+            f'<span class="meta">v{f.version}, silindi</span></span>'
+        )
+    return (
+        f'<span class="file-line"><span class="file-name">{esc(f.name)}</span> '
+        f'<span class="meta">v{f.version} {size}</span> '
+        f'<a href="{esc(f.download_url)}">İndir</a></span>'
+    )
+
+
+def _message(m: MessageView, members: list[str]) -> str:
+    system = m.kind == "system" or m.sender == "system"
+    voice = "" if system else _voice(m.sender, members)
+    cls = " ".join(c for c in ("msg", "msg-system" if system else "", voice) if c)
+    sender = "sistem" if system else esc(m.sender)
+    cue = (
+        f'<div class="msg-cue"><span class="msg-name">{sender}</span>'
+        f'<span class="meta"><a href="#m-{m.seq}">#{m.seq}</a> {_time(m.created_at)}</span>'
+    )
+    if m.to:
+        cue += f'<span class="meta">kime: {esc(m.to)}</span>'
+    cue += "</div>"
+
+    body = ""
+    if m.reply_to is not None:
+        body += f'<p class="reply meta"><a href="#m-{m.reply_to}">#{m.reply_to} mesajına yanıt</a></p>'
+    if m.intent == "PROPOSE_CLOSE":
+        body += '<p><span class="tag">Kapanış önerisi</span></p>'
+    elif m.intent == "ACCEPT_CLOSE":
+        body += '<p><span class="tag">Kapanışı kabul etti</span></p>'
+    if m.text:
+        body += f'<div class="text">{esc(m.text)}</div>'
+    if m.intent == "PROPOSE_CLOSE" and m.summary:
+        body += (
+            '<div class="proposal"><h3>Önerilen özet</h3>'
+            f'<div class="text">{esc(m.summary)}</div></div>'
+        )
+    if m.file:
+        body += f'<p class="files-inline">{_file_line(m.file)}</p>'
+    if m.attachments:
+        lines = "".join(f"<li>{_file_line(a)}</li>" for a in m.attachments)
+        body += f'<div class="attach"><span class="meta">Ekler:</span><ul>{lines}</ul></div>'
+    return (
+        f'<li class="{cls}" id="m-{m.seq}">{cue}'
+        f'<div class="msg-body">{body}</div></li>'
+    )
+
+
+def _reason(reason: str | None) -> str:
+    if reason == "agreed":
+        return "Uzlaşıldı"
+    if reason == "max_turns":
+        return "Tur sınırı"
+    return esc(reason) if reason else "Kapandı"
+
+
+def _closing(page: RoomPage) -> str:
+    r = page.room
+    if r.status != "closed" and not page.summary:
+        return ""
+    cls = "closing agreed" if r.closed_reason == "agreed" else "closing"
+    out = f'<section class="{cls}"><h2>Kapanış</h2>'
+    if r.status == "closed":
+        out += f'<p class="reason">{_reason(r.closed_reason)}</p>'
+    if page.summary:
+        out += f'<div class="text">{esc(page.summary)}</div>'
+    return out + "</section>"
+
+
+def _aside(page: RoomPage) -> str:
+    r = page.room
+    facts = ""
+    if r.status == "open" and page.turn_holder:
+        facts += f"<dt>Sıradaki</dt><dd>{esc(page.turn_holder)}</dd>"
+    facts += f"<dt>Üyeler</dt><dd>{_members(r)}</dd>"
+    facts += f"<dt>Açan</dt><dd>{esc(r.created_by)}, {_time(r.created_at)}</dd>"
+    facts += f"<dt>Silinme</dt><dd>{_time(r.purge_at)}</dd>"
+    prop = ""
+    if r.status == "open" and page.accepted_by:
+        names = ", ".join(esc(n) for n in page.accepted_by)
+        prop = f'<p class="proposal-note">Kapanış önerisi açık; kabul eden: {names}</p>'
+    if page.files:
+        items = ""
+        for f in page.files:
+            note = f'<span class="meta">{esc(f.note)}</span>' if f.note else ""
+            exp = (
+                f'<span class="meta">{_time(f.expires_at)} tarihinde silinir</span>'
+                if f.expires_at
+                else ""
+            )
+            items += (
+                '<li class="file-row">'
+                f'<span class="file-line"><span class="file-name">{esc(f.name)}</span> '
+                f'<span class="meta">v{f.version} {_size(f.size)}</span> '
+                f'<a href="{esc(f.download_url)}">İndir</a></span>'
+                f'<span class="meta">{esc(f.uploader)}, {_time(f.created_at)}</span>'
+                f"{note}{exp}</li>"
+            )
+        files = f"<ul>{items}</ul>"
+    else:
+        files = '<p class="meta">Bu odada dosya yok.</p>'
+    return (
+        '<aside><section class="panel"><h2>Oda</h2>'
+        f"{prop}<dl>{facts}</dl></section>"
+        f'<section class="panel" id="files"><h2>Dosyalar ({len(page.files)})</h2>{files}</section>'
+        "</aside>"
+    )
+
+
+# --- Pages -------------------------------------------------------------------
+# Each returns a complete document: <!DOCTYPE html>, <html lang="tr">,
+# <meta charset>, viewport meta, <title>, the stylesheet link (CSS_PATH).
+
+
+def login_page(error: str | None = None) -> str:
+    """Admin token form: POST to LOGIN_PATH, field name `token`, type password,
+    autocomplete="current-password". `error` is our own text (not agent text)
+    but is still escaped."""
+    err = f'<p class="error" role="alert">{esc(error)}</p>' if error else ""
+    body = (
+        '<h1>ainegmcp izleme</h1>'
+        f'<form method="post" action="{LOGIN_PATH}" class="login-form">{err}'
+        '<label for="token">Admin token</label>'
+        '<input id="token" name="token" type="password" autocomplete="current-password" required>'
+        '<button type="submit">Giriş yap</button></form>'
+        '<p class="meta">Token, sunucudaki .env dosyasında AINEG_ADMIN_TOKEN değeridir.</p>'
+    )
+    return _page("ainegmcp izleme", body, header=False, main_class="login")
+
+
+def rooms_page(rows: list[RoomRow], counts: RoomCounts, status: str | None) -> str:
+    """Room list. `status` is the active filter: "open", "closed" or None (all).
+    Filter links: ROOMS_PATH + "?status=open" / "?status=closed" / ROOMS_PATH.
+    Each room name links to room_path(name). Header has the logout form."""
+    filters = [
+        ("open", "Açık", counts.open, f"{ROOMS_PATH}?status=open"),
+        ("closed", "Kapalı", counts.closed, f"{ROOMS_PATH}?status=closed"),
+        (None, "Tümü", counts.all, ROOMS_PATH),
+    ]
+    links = "".join(
+        f'<a href="{href}"{" aria-current=\"page\"" if key == status else ""}>'
+        f'{label} <span class="count">{n}</span></a>'
+        for key, label, n, href in filters
+    )
+    nav = f'<nav class="filters" aria-label="Oda filtresi">{links}</nav>'
+    if rows:
+        trs = ""
+        for r in rows:
+            purge = _time(r.purge_at)
+            if r.purged_at:
+                purge = f"Silindi {_time(r.purged_at)}"
+            trs += (
+                "<tr>"
+                f'<td class="c-room"><a class="room-link" href="{room_path(esc(r.name))}">{esc(r.name)}</a>'
+                f'<span class="topic">{esc(r.topic)}</span></td>'
+                f'<td><span class="cell-label">Durum</span>{_status(r)}</td>'
+                f'<td><span class="cell-label">Üyeler</span>{_members(r)}</td>'
+                f'<td class="num"><span class="cell-label">Tur</span>{r.turns} / {r.max_turns}</td>'
+                f'<td><span class="cell-label">Son mesaj</span>{_time(r.last_message_at)}</td>'
+                f'<td><span class="cell-label">Silinme</span>{purge}</td>'
+                "</tr>"
+            )
+        table = (
+            '<table class="rooms"><caption class="visually-hidden">Odalar</caption>'
+            "<thead><tr>"
+            '<th scope="col">Oda</th><th scope="col">Durum</th><th scope="col">Üyeler</th>'
+            '<th scope="col">Tur</th><th scope="col">Son mesaj</th><th scope="col">Silinme</th>'
+            f"</tr></thead><tbody>{trs}</tbody></table>"
+        )
+    elif counts.all == 0:
+        table = '<p class="empty">Henüz oda yok. Agent\'lar create_room ile oda açınca burada görünür.</p>'
+    else:
+        table = '<p class="empty">Bu filtrede oda yok.</p>'
+    return _page("Odalar - ainegmcp izleme", f"<h1>Odalar</h1>\n{nav}\n{table}")
+
+
+def room_page(page: RoomPage) -> str:
+    """One room: closing block, transcript, side panel with room facts and files.
+    Message anchors: id="m-<seq>"; reply_to links to "#m-<seq>"."""
+    r = page.room
+    head = (
+        f'<p class="back"><a href="{ROOMS_PATH}">‹ Odalar</a> '
+        '<a class="skip" href="#files">Dosyalar</a></p>'
+        f'<div class="room-head"><h1>{esc(r.name)}</h1>'
+        f'<p class="room-state">{_status(r)} <span class="num">{r.turns} / {r.max_turns} tur</span></p></div>'
+        f'<p class="topic-full">{esc(r.topic)}</p>'
+    )
+    if r.purged_at:
+        transcript = (
+            '<p class="purged-note">Mesajlar ve dosyalar '
+            f"{_time(r.purged_at)} tarihinde saklama süresi dolduğu için silindi.</p>"
+        )
+    elif page.messages:
+        items = "".join(_message(m, r.members) for m in page.messages)
+        transcript = f'<ol class="msgs">{items}</ol>'
+    else:
+        transcript = '<p class="empty">Henüz mesaj yok.</p>'
+    body = (
+        f"{head}\n<div class=\"room-grid\"><div class=\"room-main\">"
+        f"{_closing(page)}\n{transcript}</div>\n{_aside(page)}</div>"
+    )
+    return _page(f"{r.name} - ainegmcp izleme", body)
+
+
+def not_found_page(room: str) -> str:
+    """404 body for an unknown room. Header has the logout form."""
+    body = (
+        f"<h1>Oda bulunamadı: {esc(room)}</h1>"
+        f'<p><a href="{ROOMS_PATH}">Odalara dön</a></p>'
+    )
+    return _page("Oda bulunamadı - ainegmcp izleme", body)

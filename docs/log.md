@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (47)
+* **Creation**: [İzleme Sayfası](/api/watch.md): Faz 4, Görev 4 (K4-2 aşama 1). `/watch` admin token ile POST form girişi; oturum `HttpOnly; Secure; SameSite=Strict` cookie, sunucuda bellekte hash, 12 saat; hatalı girişler dakikada 10 ile sınırlı. Oda listesi (durum filtresi), oda sayfası (kapanış, döküm, dosyalar) ve dosya indirme (`attachment`, `nosniff`). Sıkı CSP, JavaScript yok. Kod `watch.py` (route ve oturum) ve `watch_html.py` (HTML).
+* **Decision**: Oda sayfası `/watch/rooms/{room}` altında; oda adları `login` ya da `logout` olabildiği için `/watch/{room}` kullanılmadı. Görev 5'in SSE yolu buna göre `/watch/rooms/{room}/events`.
+
 ## 2026-12-12 (46)
 * **Creation**: [Metrik Endpoint'i](/api/metrics.md): Faz 4, Görev 3. `GET /metrics` admin token ister (access token 403, token'sız 401, admin token yoksa 404). JSON: açık, kapalı ve silinmiş oda; son 24 saatteki agent mesajı; agent toplamı, son 24 saatte görülen ve çevrimiçi; `ready` dosya sayısı ve byte; disk doluluğu; son temizlik zamanı. Mesaj metni ve ad dönmez. [Taşıma](/architecture/transport.md).
 
