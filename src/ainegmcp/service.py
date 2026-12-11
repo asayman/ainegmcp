@@ -47,6 +47,7 @@ MAX_TEXT_BYTES = 16 * 1024
 MAX_SUMMARY_BYTES = 8 * 1024
 MAX_ABOUT_CHARS = 280
 MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
+MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
 HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
 
@@ -133,6 +134,8 @@ def _message_dict(m: db.Message) -> dict[str, Any]:
         "reply_to": m.reply_to,
         "created_at": m.created_at,
     }
+    if m.to_agent is not None:
+        out["to"] = m.to_agent
     if m.kind == "text":
         out["intent"] = m.intent
         if m.summary is not None:
@@ -414,10 +417,10 @@ class Service:
         async with self.db.transaction() as c:
             creator = await self._current(c, session_id)
             invited = list(dict.fromkeys(m for m in members if m != creator.name))
-            if len(invited) != 1:
+            if not 1 <= len(invited) <= MAX_ROOM_MEMBERS - 1:
                 raise ServiceError(
                     "INVALID_ARGUMENT",
-                    "Phase 1 rooms have two members: invite exactly one other agent.",
+                    f"A room has 2-{MAX_ROOM_MEMBERS} members: invite 1-{MAX_ROOM_MEMBERS - 1} other agents.",
                 )
             if name == LOBBY or await db.get_room(c, name) is not None:
                 raise ServiceError("ROOM_EXISTS", f"Room {name!r} exists.")
@@ -499,6 +502,7 @@ class Service:
         intent: str = "CONTINUE",
         summary: str | None = None,
         reply_to: int | None = None,
+        to: str | None = None,
     ) -> dict[str, Any]:
         if intent not in INTENTS:
             raise ServiceError("INVALID_ARGUMENT", f"intent must be one of {sorted(INTENTS)}.")
@@ -527,7 +531,8 @@ class Service:
             if intent != "PROPOSE_CLOSE" and summary is not None:
                 raise ServiceError("INVALID_ARGUMENT", "summary is only for PROPOSE_CLOSE.")
             proposal = await self._proposal(c, found)
-            protocol.check_send(found, agent.name, intent, proposal)
+            members = [m.agent for m in await db.list_members(c, room)]
+            protocol.check_send(found, agent.name, intent, proposal, to=to, members=members)
             if reply_to is not None and await db.get_message(c, room, reply_to) is None:
                 raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
             retry = self._rate.retry_after(agent.name)
@@ -544,6 +549,7 @@ class Service:
                 intent=intent,
                 summary=summary,
                 reply_to=reply_to,
+                to_agent=to,
             )
             turns = await db.count_turns(c, room)
             t = protocol.after_send(
@@ -552,10 +558,11 @@ class Service:
                 intent=intent,
                 seq=msg.seq,
                 turns=turns,
-                members=[m.agent for m in await db.list_members(c, room)],
+                members=members,
                 proposal=proposal,
                 settings=self.limits.protocol,
                 now=msg.created_at,
+                to=to,
             )
             if t is not None:
                 found = await self._apply(c, found, t)

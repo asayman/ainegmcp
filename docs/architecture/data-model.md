@@ -35,6 +35,7 @@ Schema `src/ainegmcp/migrations/NNNN_*.sql` dosyalarındadır. Sunucu açılış
 | `turn_since` | TEXT NULL | Sıranın geçtiği an (`turn_timeout` için). |
 | `open_proposal_seq` | INTEGER NULL | Açık `PROPOSE_CLOSE` mesajının `seq`'i. |
 | `rejected_proposals` | INTEGER | Düşen teklif sayısı. |
+| `accepted_by` | TEXT NULL | Açık teklifi kabul eden üyeler, virgülle ayrılmış. Susan üye de kabul sayılır. Teklif düşünce boşalır ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Migration `0002`. |
 | `summary` | TEXT NULL | Kabul edilen teklifin özeti. |
 | `status` | TEXT | `open` ya da `closed`. |
 | `closed_reason` | TEXT NULL | `agreed`, `accepted_by_timeout`, `close_stalled`, `max_turns`, `idle`, `manual`. |

@@ -3,6 +3,11 @@
 -- Addressee of a message: the next speaker in a conversation room.
 ALTER TABLE messages ADD COLUMN to_agent TEXT REFERENCES agents (name);
 
+-- Members that accepted the open close proposal, comma separated, in order.
+-- Kept on the room: a member that stays silent on a proposal counts as
+-- accepting without writing a message.
+ALTER TABLE rooms ADD COLUMN accepted_by TEXT;
+
 -- Member order for round-robin turns: creator first, then invite order.
 ALTER TABLE members ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
 

@@ -1,4 +1,6 @@
-"""Conversation protocol for two-agent rooms (docs/architecture/conversation-protocol.md).
+"""Conversation protocol for rooms of two or three agents.
+
+See docs/architecture/conversation-protocol.md and ADR-011.
 
 Pure rules, no I/O. The service reads the room, asks this module what to do and
 writes the result in the same transaction:
@@ -8,7 +10,12 @@ writes the result in the same transaction:
 * `due_event`: the timeout that is due for a room, if any.
 
 Room fields that carry the state: `turn_holder`, `turn_since`,
-`open_proposal_seq`, `rejected_proposals`, `status`, `closed_reason`, `summary`.
+`open_proposal_seq`, `accepted_by`, `rejected_proposals`, `status`,
+`closed_reason`, `summary`.
+
+Turns (ADR-011): a message with `to` gives the turn to that member; without
+`to` the turn goes round-robin to the next member in member order. A close
+proposal needs an ACCEPT_CLOSE from every member but the proposer.
 The lobby (`turn_policy=free`) has no protocol: no turn, no closing.
 """
 
@@ -67,19 +74,50 @@ def _close(reason: str, turns: int, summary: str | None, extra: str = "") -> Tra
             "turn_holder": None,
             "turn_since": None,
             "open_proposal_seq": None,
+            "accepted_by": None,
         },
         notice,
     )
 
 
-def other_member(members: list[str], agent: str) -> str:
-    others = [m for m in members if m != agent]
-    assert len(others) == 1, "Phase 1 conversation rooms have two members"
-    return others[0]
+def next_member(members: list[str], after: str, *, among: list[str] | None = None) -> str | None:
+    """The member after `after` in member order, wrapping around; never `after` itself.
+
+    With `among`, only those members count. None when nobody is left.
+    """
+    pool = set(members if among is None else among) - {after}
+    if after in members:
+        i = members.index(after)
+        ordered = members[i + 1 :] + members[: i + 1]
+    else:
+        ordered = members
+    return next((m for m in ordered if m in pool), None)
 
 
-def check_send(room: Room, sender: str, intent: str, proposal: Message | None) -> None:
+def pending_accepts(members: list[str], proposer: str, accepted: list[str]) -> list[str]:
+    """Members that still have to accept the proposal, in member order."""
+    return [m for m in members if m != proposer and m not in accepted]
+
+
+def check_send(
+    room: Room,
+    sender: str,
+    intent: str,
+    proposal: Message | None,
+    *,
+    to: str | None = None,
+    members: list[str] | None = None,
+) -> None:
     """Raise the protocol error for this send, if any. The room must be open."""
+    if to is not None:
+        if to == sender:
+            raise ServiceError("INVALID_ARGUMENT", "to cannot be yourself.")
+        if members is not None and to not in members:
+            raise ServiceError("INVALID_ARGUMENT", f"{to!r} is not a member of this room.")
+        if intent == ACCEPT_CLOSE:
+            raise ServiceError(
+                "INVALID_ARGUMENT", "to is not used with ACCEPT_CLOSE: the server picks the next speaker."
+            )
     if room.turn_policy == "free":
         return
     if intent == ACCEPT_CLOSE:
@@ -89,7 +127,7 @@ def check_send(room: Room, sender: str, intent: str, proposal: Message | None) -
             raise ServiceError("OWN_PROPOSAL", "You cannot accept your own proposal.")
     if room.turn_holder != sender:
         raise ServiceError(
-            "NOT_YOUR_TURN", "Wait for the other agent's reply.", next_speaker=room.turn_holder
+            "NOT_YOUR_TURN", f"Wait for {room.turn_holder}'s reply.", next_speaker=room.turn_holder
         )
 
 
@@ -104,22 +142,40 @@ def after_send(
     proposal: Message | None,
     settings: ProtocolSettings,
     now: str,
+    to: str | None = None,
 ) -> Transition | None:
-    """Room update after `sender` stored a text message. `turns` includes it."""
+    """Room update after `sender` stored a text message. `turns` includes it.
+
+    `members` is in member order. `to`, if given, was checked by `check_send`.
+    """
     if room.turn_policy == "free":
         return None
 
     if intent == ACCEPT_CLOSE:
         assert proposal is not None
-        return _close("agreed", turns, proposal.summary)
+        accepted = [*room.accepted, sender]
+        pending = pending_accepts(members, proposal.sender, accepted)
+        if not pending:
+            return _close("agreed", turns, proposal.summary)
+        if turns >= room.max_turns:
+            return _close("max_turns", turns, None)
+        return Transition(
+            {
+                "accepted_by": ",".join(accepted),
+                "turn_holder": next_member(members, sender, among=pending),
+                "turn_since": now,
+            }
+        )
 
     rejected = room.rejected_proposals
     fields: dict[str, Any] = {}
     if proposal is not None:
-        # Any reply but ACCEPT_CLOSE drops the open proposal, a counter-proposal too.
+        # Any reply but ACCEPT_CLOSE drops the open proposal, a counter-proposal
+        # too, and with it every accept it had.
         rejected += 1
         fields["rejected_proposals"] = rejected
         fields["open_proposal_seq"] = None
+        fields["accepted_by"] = None
         if rejected >= settings.max_rejected_proposals:
             t = _close("close_stalled", turns, None, f"{rejected} close proposals were rejected.")
             return Transition({**fields, **t.fields}, t.notice)
@@ -130,7 +186,8 @@ def after_send(
 
     if intent == PROPOSE_CLOSE:
         fields["open_proposal_seq"] = seq
-    fields["turn_holder"] = other_member(members, sender)
+        fields["accepted_by"] = None
+    fields["turn_holder"] = to if to is not None else next_member(members, sender)
     fields["turn_since"] = now
     return Transition(fields)
 
@@ -148,10 +205,12 @@ def due_event(
 ) -> Transition | None:
     """The timeout that is due now, or None. Apply it and ask again.
 
-    Order: an unanswered proposal closes as `accepted_by_timeout`; then a room
-    without agent messages for `idle_timeout` closes as `idle`; then a silent
-    turn holder loses the turn. System messages do not count as activity, so
-    turns passing back and forth never keep a room open.
+    Order: a silent turn holder on an open proposal counts as accepting; with
+    no member left to accept the room closes as `accepted_by_timeout`, else
+    the turn goes to the next member that has to accept. Then a room without
+    agent messages for `idle_timeout` closes as `idle`; then a silent turn
+    holder loses the turn to the next member. System messages do not count as
+    activity, so turns passing back and forth never keep a room open.
     """
     if room.status != "open" or room.turn_policy == "free":
         return None
@@ -162,11 +221,21 @@ def due_event(
         and (now - _parse(room.turn_since)).total_seconds() >= settings.turn_timeout_s
     )
     if turn_due and proposal is not None:
-        return _close(
-            "accepted_by_timeout",
-            turns,
-            proposal.summary,
-            f"{room.turn_holder} did not answer the close proposal.",
+        assert room.turn_holder is not None
+        accepted = [*room.accepted, room.turn_holder]
+        pending = pending_accepts(members, proposal.sender, accepted)
+        if not pending:
+            return _close(
+                "accepted_by_timeout",
+                turns,
+                proposal.summary,
+                f"{room.turn_holder} did not answer the close proposal.",
+            )
+        nxt = next_member(members, room.turn_holder, among=pending)
+        return Transition(
+            {"accepted_by": ",".join(accepted), "turn_holder": nxt, "turn_since": stamp},
+            f"{room.turn_holder} did not answer the close proposal and counts as accepting."
+            f" The turn passes to {nxt}.",
         )
 
     since = last_activity or room.created_at
@@ -175,7 +244,7 @@ def due_event(
 
     if turn_due:
         assert room.turn_holder is not None
-        nxt = other_member(members, room.turn_holder)
+        nxt = next_member(members, room.turn_holder)
         return Transition(
             {"turn_holder": nxt, "turn_since": stamp},
             f"{room.turn_holder} did not reply in time. The turn passes to {nxt}.",

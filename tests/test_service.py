@@ -278,7 +278,7 @@ async def test_invite_wakes_agent_waiting_on_all_rooms(svc: Service) -> None:
         ("yeni", ["system"], None, "UNKNOWN_AGENT"),
         ("yeni", [], None, "INVALID_ARGUMENT"),
         ("yeni", ["alpha"], None, "INVALID_ARGUMENT"),
-        ("yeni", ["beta", "gamma"], None, "INVALID_ARGUMENT"),
+        ("yeni", ["beta", "gamma", "delta"], None, "INVALID_ARGUMENT"),
         ("yeni", ["beta"], 1, "INVALID_ARGUMENT"),
         ("yeni", ["beta"], 201, "INVALID_ARGUMENT"),
     ],
@@ -288,6 +288,7 @@ async def test_create_room_errors(
 ) -> None:
     await _pair(svc)
     await svc.join("s-g", "gamma")
+    await svc.join("s-d", "delta")
     with pytest.raises(ServiceError) as exc:
         await svc.create_room("s-a", name, members=members, max_turns=max_turns)
     assert _code(exc) == code

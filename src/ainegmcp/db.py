@@ -66,6 +66,12 @@ class Room:
     closed_reason: str | None
     created_by: str
     created_at: str
+    accepted_by: str | None = None
+
+    @property
+    def accepted(self) -> list[str]:
+        """Members that accepted the open close proposal (ADR-011)."""
+        return self.accepted_by.split(",") if self.accepted_by else []
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +319,7 @@ _ROOM_UPDATABLE = frozenset(
         "summary",
         "status",
         "closed_reason",
+        "accepted_by",
     }
 )
 

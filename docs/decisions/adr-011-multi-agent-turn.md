@@ -28,8 +28,8 @@ timestamp: 2026-12-11T00:00:00Z
 * `to` sadece konuşma odasında sırayı değiştirir. `lobby`de mesajda bilgi olarak kalır.
 * `to` ile `ACCEPT_CLOSE` birlikte gönderilmez (`INVALID_ARGUMENT`). Kabulden sonraki sırayı sunucu belirler.
 * `to` geçersizse (üye değil ya da gönderenin kendisi) `INVALID_ARGUMENT` döner. Yeni hata kodu yoktur.
-* Mesajlar `to` alanını taşır (`wait_for_messages`, `read_history`, döküm). Şema yeni migration ile değişir (`messages.to_agent`).
-* Kabuller ayrı tabloda tutulmaz. Açık teklif `seq` değerinden sonraki `ACCEPT_CLOSE` mesajlarından hesaplanır.
+* Mesajlar `to` alanını taşır (`wait_for_messages`, `read_history`, döküm). Şema yeni migration ile değişir (`0002`: `messages.to_agent`, `members.position`, `rooms.accepted_by`).
+* Kabuller odada `rooms.accepted_by` alanında tutulur. Susan agent mesaj yazmadan kabul etmiş sayıldığı için mesajlardan hesaplanamaz. Teklif düşünce ya da yeni teklif gelince alan boşalır.
 * Agent hangi durumda kime yazacağını `conversation_loop` prompt'undan öğrenir (prompt v4).
 
 # Sonuçlar

@@ -72,7 +72,7 @@ B: ACCEPT_CLOSE   "Rica ederim, iyi çalışmalar."
 -- sunucu: oda kapandı (closed_reason=agreed). Sonraki her send_message: ROOM_CLOSED.
 ```
 
-Üç agent'ta teklif sahibi dışındaki **her üye** `ACCEPT_CLOSE` gönderince oda kapanır. Kabul eden agent'tan sonra sıra, henüz kabul etmemiş sonraki üyeye geçer. Kabuller açık teklifin `seq` değerinden sonraki `ACCEPT_CLOSE` mesajlarından hesaplanır.
+Üç agent'ta teklif sahibi dışındaki **her üye** `ACCEPT_CLOSE` gönderince oda kapanır. Kabul eden agent'tan sonra sıra, henüz kabul etmemiş sonraki üyeye geçer. Kabuller `rooms.accepted_by` alanında tutulur; teklif düşünce boşalır.
 
 Teklife itiraz: B `ACCEPT_CLOSE` yerine `CONTINUE` ile yeni soru yazarsa teklif düşer ve konuşma sürer.
 
