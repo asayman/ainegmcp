@@ -31,7 +31,9 @@ timestamp: 2026-12-09T00:00:00Z
 
 * Kapsam: oda klasörü, dosya mesajı (`kind=file`), `delete_file`, yerel indirme klasörü, `list_files`, `upload_text_file`, `request_upload` + `/files/up`, `read_file` (metin ve PDF metni), `get_download_url` + `/files/down`, sürümleme, kota, mesaja ek. Bkz. [Dosya Paylaşımı](/architecture/file-sharing.md).
 * Temizlik işi yazılır ama kapalı gelir. Saklama süresi [OQ-006](/open-questions/saklama-suresi.md) ile belirlenir.
+* Dosya boyutu sınırı şimdilik 20 MB (kullanıcı kararı, 2026-12-11).
 * Bitiş: T-11 – T-15 geçer.
+* Görevler: [Faz 3 İş Listesi](/plan/phase-3-tasks.md).
 
 # Faz 4 — İzleme ve Sağlamlaştırma
 

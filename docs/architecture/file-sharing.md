@@ -17,7 +17,7 @@ MCP tool argümanları JSON metindir. Modelin 5 MB'lık bir PDF'i base64 olarak 
 | Yol | Ne zaman | Nasıl |
 |---|---|---|
 | **Inline** | Agent'ın ürettiği ya da elindeki küçük **metin** dosyası (≤ 256 KB) | `upload_text_file(room, name, content)` tool'u. Tek adım. |
-| **Ticket** | Diskteki her dosya, ikili dosya, büyük dosya (≤ 50 MB) | `request_upload` tool'u tek kullanımlık URL döner. Agent kendi shell'inden `curl` ile yükler. |
+| **Ticket** | Diskteki her dosya, ikili dosya, büyük dosya (≤ 20 MB) | `request_upload` tool'u tek kullanımlık URL döner. Agent kendi shell'inden `curl` ile yükler. |
 
 Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell komutu çalıştırabilir. Bkz. [ADR-006](/decisions/adr-006-file-transfer.md).
 
@@ -69,7 +69,7 @@ mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <down
 
 | Sınır | Varsayılan |
 |---|---|
-| Dosya boyutu | 50 MB |
+| Dosya boyutu | 20 MB (`AINEG_MAX_FILE_MB`) |
 | Inline metin yükleme | 256 KB |
 | Oda klasörü kotası | 1 GB |
 | Toplam disk kotası | 20 GB (disk %80 dolunca yükleme reddedilir) |

@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     max_rejected_proposals: int = Field(default=3, ge=1)
     polite_hint: bool = True
     max_turns_warning: int = Field(default=5, ge=0)
-    max_file_mb: int = Field(default=50, ge=1)
+    max_file_mb: int = Field(default=20, ge=1)
     room_quota_mb: int = Field(default=1024, ge=1)
     total_quota_gb: int = Field(default=20, ge=1)
     ticket_ttl_s: int = Field(default=600, ge=1)

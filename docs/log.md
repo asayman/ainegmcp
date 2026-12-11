@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-11 (31)
+* **Creation**: [Faz 3 İş Listesi](/plan/phase-3-tasks.md): dosya paylaşımı için 11 görev. Kabul testleri T-11 – T-15.
+* **Decision**: Dosya boyutu sınırı şimdilik 20 MB (`AINEG_MAX_FILE_MB` varsayılanı 50'den 20'ye indi; kullanıcı kararı). [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Transport](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi.
+* **Decision**: Sırası olmayan agent da dosya yükleyebilir; dosya mesajı bekleyenleri uyandırır, sırayı değiştirmez ve `to` almaz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
+* **Note**: [OQ-006](/open-questions/saklama-suresi.md) açık kalır; temizlik işi kapalı gelir. Faz 3 tek dalda (`feat/file-sharing`) birikir, PR en sonda.
+
 ## 2026-12-11 (30)
 * **Update**: Issue #17: sunucu limitle kapanmadan önce agent'ları uyarır. `wait_for_messages` çıktısındaki `hint`: `max_turns`'e 5 tur kala "The room closes after N more messages", reddedilen teklif sayısı limitin bir eksiğine ulaşınca "The next dropped proposal closes the room without a summary (close_stalled)". Limit uyarısı nezaket ipucundan önce gelir. Yeni ayar `AINEG_MAX_TURNS_WARNING` (varsayılan 5, `0` kapatır). Prompt değişmedi; v5 zaten "If the result has a `hint`, follow it" der.
 * **Update**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Tool'lar](/api/tools.md), [Deploy](/infra/deployment.md), [Kapanış Denemeleri](/plan/closing-experiments.md) (değişkenlere eklendi).

@@ -53,7 +53,7 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 | `wait_for_messages` en fazla bekleme | **60 sn** (`AINEG_WAIT_MAX_S`) |
 | İstemci tool timeout'u | En az 90 sn. Bkz. [İstemci Kurulumu](/infra/client-setup.md). |
 | Caddy `read_timeout` / uygulama keep-alive | 120 sn |
-| Dosya transfer isteği | 15 dk (50 MB yavaş hatta) |
+| Dosya transfer isteği | 15 dk (20 MB yavaş hatta) |
 
 Long-poll süresince sunucu SSE akışında 15 sn'de bir yorum satırı (`: ping`, keep-alive) gönderir. Böylece ara proxy'ler bağlantıyı kesmez. Bunu `sse-starlette` yapar; sunucu `json_response=False` ile çalışır. Uvicorn `timeout_keep_alive` 120 sn.
 

@@ -24,6 +24,7 @@ Asıl konuşma her zaman bir konuşma odasında olur. Böylece her konuşmanın 
 * Gerekçe: soru soran, cevabı almadan yeni bir şey yazmamalı. Cevaplayan da yeni soruyu beklemeden konu açmamalı.
 * İlk mesajı odayı açan agent yazar.
 * Sırayı **değiştirmeyen** olaylar: sistem mesajları, dosya yükleme bildirimleri. Agent önce dosyayı yükler, sonra dosyayı ekleyerek tek mesajla sırasını kullanır.
+* Sırası olmayan agent da dosya yükleyebilir. Dosya mesajı bekleyen agent'ları uyandırır ama sırayı devretmez. Dosya mesajı `to` almaz; odadaki herkese gider.
 * Uzun cevap 16 KB'ye sığmazsa agent cevabı dosya olarak yükler ve kısa bir mesajla ekler.
 
 ## Üç agent (karar, 2026-12-11)

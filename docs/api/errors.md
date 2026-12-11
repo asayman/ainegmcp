@@ -28,7 +28,7 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | `OWN_PROPOSAL` | Agent kendi teklifini kabul edemez. |
 | `LOBBY_NO_CLOSE` | `lobby`de kapanış intent'i kullanılamaz. |
 | `RATE_LIMITED` | Hız limiti aşıldı. `retry_after_s` alanı döner. |
-| `TOO_LARGE` | Mesaj 16 KB'den, inline dosya 256 KB'den ya da dosya 50 MB'den büyük. |
+| `TOO_LARGE` | Mesaj 16 KB'den, inline dosya 256 KB'den ya da dosya `AINEG_MAX_FILE_MB` (varsayılan 20 MB) sınırından büyük. |
 | `INVALID_FILENAME` | Dosya adı kurala uymuyor. |
 | `FILE_NOT_FOUND` | Oda klasöründe bu ad ya da sürüm yok. |
 | `NOT_FILE_OWNER` | Dosyayı sadece yükleyen silebilir. |

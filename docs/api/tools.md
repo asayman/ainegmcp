@@ -164,7 +164,7 @@ Diskteki bir dosya için tek kullanımlık yükleme URL'i ister.
 |---|---|---|---|
 | `room` | string | Evet | |
 | `name` | string | Evet | |
-| `size` | int | Evet | Byte. En fazla 50 MB. |
+| `size` | int | Evet | Byte. En fazla 20 MB (`AINEG_MAX_FILE_MB`). |
 | `note` | string | Hayır | |
 | `reply_to` | int | Hayır | Dosya mesajının cevap verdiği `seq`. |
 

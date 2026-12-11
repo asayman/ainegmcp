@@ -60,7 +60,7 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_MAX_REJECTED_PROPOSALS` | `3` | Bu kadar teklif düşerse oda `close_stalled` ile kapanır. |
 | `AINEG_POLITE_HINT` | `true` | Nezaket ipucu açık mı. |
 | `AINEG_MAX_TURNS_WARNING` | `5` | `max_turns`'e bu kadar tur kala `hint` uyarısı. `0` kapatır. |
-| `AINEG_MAX_FILE_MB` | `50` | |
+| `AINEG_MAX_FILE_MB` | `20` | Faz 3 kararı (2026-12-11). |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |
 | `AINEG_TICKET_TTL_S` | `600` | |
