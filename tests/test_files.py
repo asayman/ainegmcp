@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from conftest import serve
 from mcp_helpers import client as _client
 from mcp_helpers import err as _err
 from mcp_helpers import ok as _ok
@@ -822,3 +823,147 @@ async def test_mcp_delete_and_attach(base_url: str) -> None:
         assert await _err(
             b, "send_message", room="konu", text="x", attachments=["n.md"]
         ) == "FILE_NOT_FOUND"
+
+
+# --- task 6: quota and upload rate ----------------------------------------------
+
+
+class FakeDisk:
+    def __init__(self, total: int = 1000, used: int = 0) -> None:
+        self.total, self.used = total, used
+
+    def __call__(self, _path: Path) -> tuple[int, int]:
+        return self.total, self.used
+
+
+@pytest.fixture
+async def quota(tmp_path: Path) -> AsyncIterator[tuple[Service, FakeDisk]]:
+    """Room quota 100 B, total 150 B, a 1000 B disk that may be 80 % full."""
+    disk = FakeDisk()
+    d = await Database.open(tmp_path / "test.db")
+    s = Service(
+        d, Hub(),
+        Limits(rate_per_min=100, upload_per_min=100, max_file_bytes=1000,
+               room_quota_bytes=100, total_quota_bytes=150),
+        files=FileStore(tmp_path / "files"), disk_usage=disk,
+    )
+    await s.start()
+    await s.join("s-a", "alpha")
+    await s.join("s-b", "beta")
+    await s.create_room("s-a", "konu", members=["beta"], topic="one")
+    await s.create_room("s-a", "konu2", members=["beta"], topic="two")
+    yield s, disk
+    await d.close()
+
+
+async def _quota_code(coro: object) -> tuple[str, object]:
+    with pytest.raises(ServiceError) as exc:
+        await coro  # type: ignore[misc]
+    return exc.value.code, exc.value.extra.get("scope")
+
+
+async def test_room_quota(quota: tuple[Service, FakeDisk]) -> None:
+    s, _ = quota
+    await s.upload_text_file("s-a", "konu", "a.txt", "x" * 60)
+    assert await _quota_code(s.upload_text_file("s-a", "konu", "b.txt", "x" * 41)) == (
+        "QUOTA_EXCEEDED", "room",
+    )
+    assert await _quota_code(s.request_upload("s-a", "konu", "b.bin", 41)) == (
+        "QUOTA_EXCEEDED", "room",
+    )
+    await s.upload_text_file("s-a", "konu", "b.txt", "x" * 40)  # exactly 100
+    # Deleting frees the room quota.
+    await s.delete_file("s-a", "konu", "a.txt")
+    await s.upload_text_file("s-a", "konu", "c.txt", "x" * 60)
+
+
+async def test_total_quota(quota: tuple[Service, FakeDisk]) -> None:
+    s, _ = quota
+    await s.upload_text_file("s-a", "konu", "a.txt", "x" * 100)
+    await s.upload_text_file("s-a", "konu2", "b.txt", "x" * 50)
+    assert await _quota_code(s.upload_text_file("s-a", "konu2", "c.txt", "x")) == (
+        "QUOTA_EXCEEDED", "total",
+    )
+
+
+async def test_disk_full(quota: tuple[Service, FakeDisk]) -> None:
+    s, disk = quota
+    disk.used = 790
+    await s.upload_text_file("s-a", "konu", "a.txt", "x" * 10)  # 800 of 1000
+    assert await _quota_code(s.upload_text_file("s-a", "konu", "b.txt", "x" * 11)) == (
+        "QUOTA_EXCEEDED", "disk",
+    )
+    assert await _quota_code(s.request_upload("s-a", "konu", "b.bin", 11)) == (
+        "QUOTA_EXCEEDED", "disk",
+    )
+
+
+async def test_quota_checked_again_when_the_body_arrives(
+    quota: tuple[Service, FakeDisk], tmp_path: Path
+) -> None:
+    s, disk = quota
+    first = await s.request_upload("s-a", "konu", "a.bin", 60)
+    second = await s.request_upload("s-a", "konu", "b.bin", 60)  # both fit alone
+    await s.receive_upload(_token(first), _body(b"\x00" * 60), 60)
+    with pytest.raises(ServiceError) as exc:
+        await s.receive_upload(_token(second), _body(b"\x00" * 60), 60)
+    assert (exc.value.code, exc.value.extra["scope"]) == ("QUOTA_EXCEEDED", "room")
+    assert [f["name"] for f in await s.list_files("s-a", "konu")] == ["a.bin"]
+    assert len(list((tmp_path / "files" / "konu").iterdir())) == 1
+    # The body on disk is not counted twice: 800 used with it is still allowed.
+    third = await s.request_upload("s-a", "konu2", "c.bin", 10)
+    disk.used = 800
+    await s.receive_upload(_token(third), _body(b"\x00" * 10), 10)
+
+
+async def test_upload_rate_limit(tmp_path: Path) -> None:
+    now = [0.0]
+    d = await Database.open(tmp_path / "test.db")
+    s = Service(
+        d, Hub(), Limits(rate_per_min=100, upload_per_min=3),
+        files=FileStore(tmp_path / "files"), clock=lambda: now[0],
+    )
+    await s.start()
+    await s.join("s-a", "alpha")
+    await s.join("s-b", "beta")
+    await s.create_room("s-a", "konu", members=["beta"], topic="t")
+    try:
+        await s.upload_text_file("s-a", "konu", "a.txt", "1")
+        await s.request_upload("s-a", "konu", "b.bin", 1)
+        await s.upload_text_file("s-a", "konu", "c.txt", "3")
+        for call in (
+            s.upload_text_file("s-a", "konu", "d.txt", "4"),
+            s.request_upload("s-a", "konu", "d.bin", 1),
+        ):
+            with pytest.raises(ServiceError) as exc:
+                await call
+            assert exc.value.code == "RATE_LIMITED" and exc.value.extra["retry_after_s"] == 60
+        # Messages and other agents are not held back by the upload limit.
+        await s.send_message("s-a", room="konu", text="still talking")
+        await s.upload_text_file("s-b", "konu", "e.txt", "5")
+        now[0] = 61.0
+        await s.upload_text_file("s-a", "konu", "d.txt", "4")
+    finally:
+        await d.close()
+
+
+async def test_http_upload_quota_status(tmp_path: Path) -> None:
+    async with serve(tmp_path, room_quota_mb=1) as url, AsyncExitStack() as stack:
+        a = await _client(stack, url)
+        await _ok(a, "join", name="alpha")
+        b = await _client(stack, url)
+        await _ok(b, "join", name="beta")
+        await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
+        big = 600 * 1024
+        r1 = await _ok(a, "request_upload", room="konu", name="a.bin", size=big)
+        r2 = await _ok(a, "request_upload", room="konu", name="b.bin", size=big)
+        async with httpx2.AsyncClient() as http:
+            ok = await http.put(r1["upload_url"].replace("http://localhost:8000", url),
+                                content=b"\x00" * big)
+            assert ok.status_code == 201
+            full = await http.put(r2["upload_url"].replace("http://localhost:8000", url),
+                                  content=b"\x00" * big)
+            assert full.status_code == 507 and full.json()["code"] == "QUOTA_EXCEEDED"
+        assert await _err(a, "request_upload", room="konu", name="c.bin", size=big) == (
+            "QUOTA_EXCEEDED"
+        )

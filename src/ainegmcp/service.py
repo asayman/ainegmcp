@@ -24,6 +24,7 @@ import logging
 import math
 import re
 import secrets
+import shutil
 import time
 from collections import Counter, deque
 from collections.abc import AsyncIterable, Callable, Mapping
@@ -91,6 +92,10 @@ class Limits:
     wait_max_s: int = 60
     max_file_bytes: int = 20 * 1024 * 1024
     ticket_ttl_s: int = 600
+    room_quota_bytes: int = 1024 * 1024 * 1024
+    total_quota_bytes: int = 20 * 1024**3
+    disk_max_used: float = 0.80  # share of the disk that may be in use after an upload
+    upload_per_min: int = 10
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -101,6 +106,10 @@ class Limits:
             wait_max_s=settings.wait_max_s,
             max_file_bytes=settings.max_file_mb * 1024 * 1024,
             ticket_ttl_s=settings.ticket_ttl_s,
+            room_quota_bytes=settings.room_quota_mb * 1024 * 1024,
+            total_quota_bytes=settings.total_quota_gb * 1024**3,
+            disk_max_used=settings.disk_max_used_percent / 100,
+            upload_per_min=settings.upload_per_min,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -140,6 +149,18 @@ class RateLimiter:
 def _age_s(timestamp: str) -> float:
     then = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
     return (datetime.now(UTC) - then).total_seconds()
+
+
+DiskUsage = Callable[[Path], tuple[int, int]]  # (total, used) bytes of the disk
+
+
+def _disk_usage(path: Path) -> tuple[int, int]:
+    """Total and used bytes of the disk that holds `path` (or its nearest parent)."""
+    path = Path(path)
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    usage = shutil.disk_usage(path)
+    return usage.total, usage.used
 
 
 def _clamp(value: int | None, default: int, low: int, high: int) -> int:
@@ -218,6 +239,7 @@ class Service:
         clock: Callable[[], float] = time.monotonic,
         files: FileStore | None = None,
         public_url: str = "http://localhost:8000",
+        disk_usage: DiskUsage = _disk_usage,
     ) -> None:
         self.db = database
         self.hub = hub
@@ -225,6 +247,8 @@ class Service:
         self.public_url = public_url.rstrip("/")
         self.limits = limits or Limits()
         self._rate = RateLimiter(self.limits.rate_per_min, clock)
+        self._uploads = RateLimiter(self.limits.upload_per_min, clock)
+        self._disk_usage = disk_usage
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
@@ -789,6 +813,7 @@ class Service:
         try:
             async with self.db.transaction() as c:
                 uploader = await self._file_target(c, session_id, room, note, reply_to)
+                await self._check_quota(c, room, len(data))
                 f = await db.create_file(c, file_id, room, name, uploader=uploader, note=note)
                 await asyncio.to_thread(store.write, room, file_id, data)
                 written = True
@@ -810,6 +835,7 @@ class Service:
             raise
 
         self._rate.record(uploader)
+        self._uploads.record(uploader)
         await self.hub.notify(room)
         return {
             "file_id": f.id,
@@ -843,7 +869,45 @@ class Service:
             raise ServiceError(
                 "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
             )
+        retry = self._uploads.retry_after(agent.name)
+        if retry is not None:
+            raise ServiceError(
+                "RATE_LIMITED",
+                f"At most {self.limits.upload_per_min} uploads a minute. Wait and retry.",
+                retry_after_s=retry,
+            )
         return agent.name
+
+    async def _check_quota(
+        self, c: Conn, room: str, size: int, *, on_disk: bool = False
+    ) -> None:
+        """Refuse `size` more bytes if the room, the server or the disk is full.
+
+        Counts ready files only; a pending upload is checked again when its
+        body arrives. `on_disk`: the bytes are already in a temporary file, so
+        the disk check does not add them twice.
+        """
+        limits = self.limits
+        used = await db.room_usage_bytes(c, room)
+        if used + size > limits.room_quota_bytes:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The room folder is full. Delete old files first.",
+                scope="room", limit=limits.room_quota_bytes, used=used,
+            )
+        used = await db.total_usage_bytes(c)
+        if used + size > limits.total_quota_bytes:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The server file store is full.",
+                scope="total", limit=limits.total_quota_bytes, used=used,
+            )
+        root = self._store().root
+        total, disk_used = await asyncio.to_thread(self._disk_usage, root)
+        extra = 0 if on_disk else size
+        if total > 0 and disk_used + extra > total * limits.disk_max_used:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The server disk is almost full.",
+                scope="disk", limit_percent=round(limits.disk_max_used * 100),
+            )
 
     async def request_upload(
         self,
@@ -874,6 +938,7 @@ class Service:
         expires_at = db.stamp(datetime.now(UTC) + timedelta(seconds=self.limits.ticket_ttl_s))
         async with self.db.transaction() as c:
             uploader = await self._file_target(c, session_id, room, note, reply_to)
+            await self._check_quota(c, room, size)
             f = await db.create_file(c, str(ULID()), room, name, uploader=uploader, note=note)
             await db.create_ticket(
                 c,
@@ -886,6 +951,7 @@ class Service:
                 reply_to=reply_to,
             )
         self._rate.record(uploader)
+        self._uploads.record(uploader)
         url = f"{self.public_url}/files/up/{token}"
         return {
             "file_id": f.id,
@@ -945,6 +1011,7 @@ class Service:
                         "ROOM_CLOSED", "The room closed before the upload finished.",
                         closed_reason=room.closed_reason,
                     )
+                await self._check_quota(c, f.room, total, on_disk=True)
                 final = store.commit(tmp, f.room, f.id)
                 tmp = None
                 f = await db.mark_file_ready(

@@ -77,7 +77,9 @@ mkdir -p ~/ainegmcp_gelen/<oda> && curl -sSf -o ~/ainegmcp_gelen/<oda>/<ad> <dow
 | Oda klasörü kotası | 1 GB |
 | Toplam disk kotası | 20 GB (disk %80 dolunca yükleme reddedilir) |
 | Ticket ömrü | 10 dk, tek kullanım |
-| Agent başına yükleme hızı | Dakikada 10 |
+| Agent başına yükleme hızı | Dakikada 10 (`AINEG_UPLOAD_PER_MIN`) |
+
+Kota sadece `ready` dosyaları sayar; silinen dosya kotayı boşaltır. Kota `upload_text_file` ve `request_upload` anında bildirilen boyutla, ticket yüklemesinde gövde gelince bir daha kontrol edilir. Böylece aynı anda açılmış iki ticket kotayı aşamaz; ikincisi `QUOTA_EXCEEDED` (HTTP 507) alır ve `pending` kaydı silinir. Hata `scope` alanıyla hangi sınırın dolduğunu söyler. Yükleme hızı mesaj hız limitine ektir; mesaj göndermeyi engellemez.
 
 # Güvenlik
 

@@ -63,6 +63,8 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_MAX_FILE_MB` | `20` | Faz 3 kararı (2026-12-11). |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |
+| `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. |
+| `AINEG_UPLOAD_PER_MIN` | `10` | Agent başına dakikada yükleme (`upload_text_file` ve `request_upload`). Mesaj hız limitine ek. |
 | `AINEG_TICKET_TTL_S` | `600` | |
 | `AINEG_FILE_TTL_DAYS` | `0` | 0 = otomatik silme kapalı. Bkz. [OQ-006](/open-questions/saklama-suresi.md). |
 | `AINEG_LOG_LEVEL` | `info` | |

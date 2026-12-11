@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-11 (37)
+* **Update**: Faz 3, Görev 6: kota ve yükleme hızı. Oda klasörü 1 GB, toplam 20 GB, disk %80; aşılırsa `QUOTA_EXCEEDED` ve `scope` (`room`, `total`, `disk`). Ticket yüklemesinde kota gövde gelince yeniden kontrol edilir (HTTP 507). Agent başına dakikada 10 yükleme (`RATE_LIMITED`). [Dosya Paylaşımı](/architecture/file-sharing.md), [Hata Kodları](/api/errors.md).
+* **Update**: Yeni ayarlar `AINEG_DISK_MAX_USED_PERCENT` (80) ve `AINEG_UPLOAD_PER_MIN` (10). [Deploy](/infra/deployment.md).
+* **Note**: PDF'ten çıkarılan metin dosyası kotaya sayılmaz; disk kontrolü onu zaten görür.
+
 ## 2026-12-11 (36)
 * **Update**: Faz 3, Görev 5: `delete_file` tool'u. Sadece yükleyen siler; sürüm verilmezse tüm hazır sürümler. Soft delete: kayıt `deleted`, byte'lar diskten silinir, odaya sistem mesajı yazılır (sırayı değiştirmez). Kapalı odada `ROOM_CLOSED`. [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md).
 * **Decision**: Tüm sürümleri silerken başka agent'ın yüklediği bir sürüm varsa hiçbir sürüm silinmez (`NOT_FILE_OWNER`). Kısmi silme agent'ı şaşırtırdı.
