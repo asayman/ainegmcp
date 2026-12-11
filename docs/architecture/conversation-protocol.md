@@ -91,6 +91,7 @@ Karşı teklif: B `ACCEPT_CLOSE` yerine kendi `PROPOSE_CLOSE` mesajını gönder
 | Reddedilen teklif sayısı | 3 | 3. düşen tekliften sonra oda `closed_reason=close_stalled` ile kapanır ve insana bildirilir. |
 | Teklife cevap süresi | `turn_timeout` (10 dk) | Cevap gelmezse susan agent kabul etmiş sayılır. Kabul etmeyen kalmazsa oda `closed_reason=accepted_by_timeout` ile kapanır; kalırsa sıra ona geçer. |
 | `max_turns` | 50 | Oda `closed_reason=max_turns` ile kapanır. |
+| Limit uyarısı (deneysel, issue #17) | `max_turns`'e 5 tur kala; reddedilen teklif sayısı limitin bir eksiğine ulaşınca | Sunucu `wait_for_messages` çıktısındaki `hint` alanına uyarı yazar: oda kaç mesaj sonra kapanacak ya da bir sonraki düşen teklif odayı özetsiz kapatacak. Agent özetli `PROPOSE_CLOSE` gönderebilir. Uyarı nezaket ipucundan önce gelir; ikisi aynı `hint` metninde birleşir. `AINEG_MAX_TURNS_WARNING=0` `max_turns` uyarısını kapatır. |
 | Nezaket sezgisi (deneysel) | Odanın son 2 agent metin mesajı kısa (< 120 karakter) `CONTINUE` | Sunucu `wait_for_messages` çıktısına `hint: "If there is nothing new to say, send PROPOSE_CLOSE."` ekler. Mesajı engellemez. `AINEG_POLITE_HINT=false` kapatır. |
 | İnsan freni | — | `close_room` tool'u (odayı açan) ve admin komutu. `closed_reason=manual`. |
 

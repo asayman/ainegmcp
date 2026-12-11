@@ -80,7 +80,7 @@ Okunmamış mesajları döner. Yoksa yeni mesaj gelene kadar bekler.
 }
 ```
 
-Mesajda `to` alanı sadece gönderen verdiyse vardır. `close_proposal` açık teklif varsa `{ seq, sender, summary }`. `summary` oda kapandıysa kabul edilen özet. `hint` nezaket ipucu metni ya da `null`. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
+Mesajda `to` alanı sadece gönderen verdiyse vardır. `close_proposal` açık teklif varsa `{ seq, sender, summary }`. `summary` oda kapandıysa kabul edilen özet. `hint` sunucu ipucu ya da `null`: önce limit uyarıları (`max_turns` yaklaşıyor, bir sonraki düşen teklif `close_stalled` ile kapatır), sonra nezaket ipucu; birden fazlaysa tek metinde birleşir. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 Davranış ayrıntısı: [Mesaj Teslimi](/architecture/message-delivery.md).
 

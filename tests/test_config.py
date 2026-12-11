@@ -30,6 +30,7 @@ def test_defaults_match_deployment_doc(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (s.ticket_ttl_s, s.file_ttl_days) == (600, 0)
     assert (s.turn_timeout_s, s.idle_timeout_s, s.max_rejected_proposals) == (600, 1800, 3)
     assert s.polite_hint is True
+    assert s.max_turns_warning == 5
     assert s.log_level == "info"
     assert (s.host, s.port) == ("127.0.0.1", 8000)
 
@@ -43,9 +44,11 @@ def test_protocol_settings_reach_service_limits(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("AINEG_IDLE_TIMEOUT_S", "900")
     monkeypatch.setenv("AINEG_MAX_REJECTED_PROPOSALS", "2")
     monkeypatch.setenv("AINEG_POLITE_HINT", "false")
+    monkeypatch.setenv("AINEG_MAX_TURNS_WARNING", "0")
     p = Limits.from_settings(load_settings()).protocol
     assert (p.turn_timeout_s, p.idle_timeout_s, p.max_rejected_proposals) == (120, 900, 2)
     assert p.polite_hint is False
+    assert p.max_turns_warning == 0
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:

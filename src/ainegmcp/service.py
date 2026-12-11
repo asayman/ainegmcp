@@ -83,6 +83,7 @@ class Limits:
                 idle_timeout_s=settings.idle_timeout_s,
                 max_rejected_proposals=settings.max_rejected_proposals,
                 polite_hint=settings.polite_hint,
+                max_turns_warning=settings.max_turns_warning,
             ),
         )
 
@@ -280,15 +281,16 @@ class Service:
         if msg is not None:
             proposal = {"seq": msg.seq, "sender": msg.sender, "summary": msg.summary}
         recent = await db.recent_text_messages(c, room.name, self.limits.protocol.hint_streak)
+        turns = await db.count_turns(c, room.name)
         return {
             "status": room.status,
             "closed_reason": room.closed_reason,
             "your_turn": self._your_turn(room, agent),
-            "turns": await db.count_turns(c, room.name),
+            "turns": turns,
             "max_turns": None if room.kind == "lobby" else room.max_turns,
             "close_proposal": proposal,
             "summary": room.summary,
-            "hint": protocol.hint(room, recent, self.limits.protocol),
+            "hint": protocol.hint(room, recent, self.limits.protocol, turns),
         }
 
     async def _room_info(self, c: Conn, room: db.Room, agent: str) -> dict[str, Any]:

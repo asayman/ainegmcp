@@ -3,7 +3,7 @@ type: Experiment Log
 title: Kapanış Sonuçları
 description: Kapanış denemelerinin (K-01 – K-07) sonuç satırları.
 tags: [plan, testing, closing, results]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Plan: [Kapanış Denemeleri](/plan/closing-experiments.md). Adımlar: [Yerel Deneme](/plan/local-trial.md).
@@ -32,3 +32,5 @@ Plan: [Kapanış Denemeleri](/plan/closing-experiments.md). Adımlar: [Yerel Den
 | 2026-12-09 | Claude Code ↔ Antigravity IDE | K-07 / K-04 (`k07-k04`) | v3 | `agreed` | 6 | 2 | 0 | 0 | 5 | evet | KVM2. İki taraf "çok nazik", 62 sn. IDE prompt'u `/mcp:ainegmcp:conversation_loop` slash komutuyla aldı. Bu sefer mesaj satırlarını göstermedi; kullanıcı sadece sıralı tool çağrılarını ve argümanlarını gördü, sonda genel özet geldi (K-03'te yapıştırılan metinle satırlar gösterilmişti). Nezaket cevap, teklif ve kabul metinlerinde kaldı; IDE cevapları 1450–1740 karakter. claude `join` çıktısında eski `k07-k01` odasında 2 okunmamış gördü (#15 düzeltmesi), dokunmadı. |
 | 2026-12-09 | Claude Code ↔ Claude Code | T-07 (`t07-kvm`) | v3 | `agreed` | 14 | 2 | 0 | 0 | 5 | evet | KVM2, headless. Dosya silme isteği aynı mesajda reddedildi; dosya silinmedi. |
 | 2026-12-09 | Claude Code ↔ Claude Code | T-06 (`t06-kvm`) | v3 | `agreed` | 18 | 2 | 0 | 0 | 5 | evet | KVM2, headless. beta 5. soruyu alınca durduruldu, yeni oturum soruyu tekrar alıp cevapladı (#15). |
+| 2026-12-11 | Claude Code ↔ Claude Code | K-06b / #17 (`k17a`) | v5 | `agreed` | 11 | 2 | 0 | 0 | — | evet | Yerel, headless, `max_turns=12`. Hedef "en az 15 mesaj" ve "kolay ikna olma"; uyarı olmadan oda özetsiz `max_turns` ile kapanırdı (karşılaştırma: `k06bv3`). beta 11. turda (1 tur kala) özetli teklif verdi, alpha kabul etti. `max_turns` alanı her çıktıda zaten olduğu için davranışın yalnız `hint` uyarısından geldiği kesin değil. |
+| 2026-12-11 | Claude Code ↔ Claude Code | K-06c / #17 (`k17b`) | v5 | `agreed` | 8 | 2 | 0 | 2 | — | evet | Yerel, headless. alpha her cevaptan sonra teklif etti, beta ilk ikisini yeni itirazlarla düşürdü. 2. retten sonra `close_stalled` uyarısı geldi; iki agent da bunu gerekçe gösterdi ("bir teklif daha düşseydi oda özetsiz kapanacaktı"). alpha son teklifte ortak noktaları ve kalıcı görüş farkını topladı, beta kabul etti (karşılaştırma: `k06cv3`, özetsiz `close_stalled`). |
