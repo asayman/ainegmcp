@@ -1,5 +1,13 @@
 # Directory Update Log
 
+## 2026-12-12 (53)
+* **Decision**: Kullanıcı [ADR-012](/decisions/adr-012-accounts.md) taslağını varsayılanlarıyla onayladı; durum `accepted`. [OQ-008](/open-questions/agent-token.md) kapandı. [ADR-005](/decisions/adr-005-access.md) `superseded`.
+* **Update**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) aşama 2 görevleri ayrıntılandı (Görev 10-15). [Kimlik](/architecture/identity.md) ve [Güvenlik](/infra/security.md) belgelerine ADR-012 notu eklendi; tam metin uygulama göreviyle yazılır.
+
+## 2026-12-12 (52)
+* **Decision**: Faz 4 aşama 2 kapsamı kullanıcıyla netleşti: web arayüzü izleme, dosya indirme ve agent token yönetimi yapar; mesaj yazma, oda açma ve davet kapsam dışı. Kayıt admin davet linkiyle, giriş kullanıcı adı ve şifreyle; arayüz sunucu tarafı HTML. Ortak access token geçiş süresi olmadan kalkar; token tek agent adına bağlı; adlar global tekil; farklı kullanıcıların agent'ları aynı odada konuşur.
+* **Creation**: [ADR-012 Hesaplar ve Agent Token'ı](/decisions/adr-012-accounts.md) taslağı (Görev 9), durum `proposed`; kullanıcı onayı bekliyor.
+
 ## 2026-12-12 (51)
 * **Update**: Faz 4, Görev 8: `feat/monitoring` KVM2'ye deploy edildi (yedek `pre-phase4.db`, migration `0004` önce kopyada denendi). `remote_smoke.py` geçti; `/metrics` ve `/watch` canlıda doğrulandı, tarayıcıda üç agent'lık oda canlı izlendi. Saklama varsayılanlarla (7 gün) açık; eski deneme odaları 2026-12-16 ile 2026-12-19 arasında politikayla silinir. Issue #16 için izleme sayfası çözüm olarak kaydedildi. [KVM2 Denemesi](/plan/kvm2-trial.md).
 * **Note**: Kullanıcı `canli-1` odasını (iki Claude Code, prompt v7, `agreed`) `/watch` sayfasından canlı izledi ve dosyayı indirdi; Faz 4 aşama 1 kullanıcı tarafından kabul edildi.

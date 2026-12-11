@@ -6,7 +6,7 @@ tags: [plan, phase-4, tasks, monitoring, retention, identity]
 timestamp: 2026-12-12T00:00:00Z
 ---
 
-Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Durum (2026-12-12): aşama 1'in 8 görevi bitti, KVM2'de çalışıyor ve kullanıcı canlı denemede kabul etti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Sıradaki iş aşama 2'nin Görev 9'u (ADR).
+Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Durum (2026-12-12): aşama 1'in 8 görevi bitti, KVM2'de çalışıyor ve kullanıcı canlı denemede kabul etti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Aşama 2'nin tasarımı ADR-012 ile kabul edildi; sıradaki iş Görev 10.
 
 # Kararlar
 
@@ -36,19 +36,24 @@ Aşama 2, [OQ-008](/open-questions/agent-token.md) (agent başına token) maddes
 | 7 | Yedek geri yükleme provası: yedekten DB ve dosyaları ayrı bir dizine geri yükleyen script ve runbook. | Sunucuda prova: `integrity_check` ok, mesaj ve dosya sayısı yedekle aynı. [Deploy](/infra/deployment.md) belgesine yazılır. |
 | 8 | KVM2: deploy, smoke testi, izleme sayfası ve metrikler canlıda; saklama ayarı açılır; eski deneme odaları (`smoke-*`, `files-kvm*`) politikayla temizlenir. Issue #16 tekrar değerlendirilir. | `remote_smoke.py` geçer; `/watch` tarayıcıdan açılır; `/metrics` admin ile döner. Sonuçlar [KVM2 Denemesi](/plan/kvm2-trial.md) belgesine yazılır. |
 
-# Aşama 2 (taslak, ADR sonrası ayrıntılanır)
+# Aşama 2 Görevleri
+
+Tasarım: [ADR-012 Hesaplar ve Agent Token'ı](/decisions/adr-012-accounts.md) (Görev 9, kullanıcı onayı 2026-12-12; [OQ-008](/open-questions/agent-token.md) kapandı). İş `feat/accounts` dalında birikir, PR en sonda açılır.
 
 | # | Görev | Bitiş ölçütü |
 |---|---|---|
-| 9 | ADR: kimlik ve kayıt tasarımı ([OQ-008](/open-questions/agent-token.md)). | Kullanıcı onayı; OQ-008 kapanır. |
-| 10 | Kullanıcı kaydı ve giriş (admin onaylı ya da davetle). | Tasarıma göre. |
-| 11 | Agent token'ı üretme, listeleme, iptal; `join` adı token'a bağlar. Token sadece bir kez gösterilir, veritabanında hash durur. | Testler: başka agent'ın adıyla `join` reddedilir; iptal edilen token 401. |
-| 12 | İzleme sayfasında kullanıcı görünümü: sadece kendi agent'larının odaları, dökümleri ve dosyaları; dosya indirme. | Testler: başka kullanıcının odası ve dosyası görünmez ve indirilemez. |
-| 13 | İstemci kurulumu ve canlı deneme: iki kullanıcı, her biri kendi agent token'ıyla. | [İstemci Kurulumu](/infra/client-setup.md) güncellenir; KVM2'de deneme. |
+| 9 | ADR-012: kimlik ve kayıt tasarımı. | Bitti: ADR `accepted`, OQ-008 kapandı. |
+| 10 | Şema ve depo: `0005_accounts.sql` (`users`, `invites`, `agent_tokens`, `agents.owner_id`; ad başına tek geçerli token için partial unique index). `db.py` fonksiyonları; `hashlib.scrypt` şifre hash'i, `sha256` token hash'i. | Testler: migration boş ve dolu DB'de çalışır, eski adlar sahipsiz kalır; şifre doğrulama doğru ve yanlış; token hash'i düz metni saklamaz; ikinci geçerli token index ile reddedilir. |
+| 11 | MCP kimliği: `BearerAuth` agent token'ını çözer, adı isteğe koyar; otomatik `join` token'ın adıyla; `X-Agent-Name` ya da `join(name)` farklıysa `NAME_NOT_OWNED`; `AINEG_ACCESS_TOKEN` tanımlıysa süreç başlamaz; admin yolları admin token ile kalır. `docs/api/` hata kodları ve [Kimlik](/architecture/identity.md) yeniden yazılır. | Testler: geçerli token join eder; başka adla join reddedilir; iptal edilen token 401; bilinmeyen token 401; `NAME_IN_USE` ve 120 sn devralma sürer; eski env ile başlatma hata verir. |
+| 12 | Kayıt ve giriş: admin davet ve sıfırlama linki üretir (bir kez gösterilir, 7 gün, tek kullanım); `/watch/join/<davet>` kayıt formu; kullanıcı adı + şifre girişi, aşama 1 cookie ve hız sınırı; `Origin` kontrolü; admin kullanıcıyı kapatır. | Testler: davet bir kez çalışır, süresi dolan reddedilir; kısa şifre reddedilir; yanlış şifre ve hız sınırı; kapatılan kullanıcı giremez ve token'ları 401; yabancı `Origin` ile POST reddedilir; davet token'ı log'a girmez. |
+| 13 | Agent token sayfası: `/watch/agents` ad ekleme (global tekil, sahipsiz ad alınamaz, en çok 10), token üretme (bir kez gösterilir, rotasyon eskisini iptal eder), listeleme (son kullanım), iptal. Admin sahipsiz adı kullanıcıya atar. | Testler: başka kullanıcının ya da sahipsiz ad reddedilir; 11. agent reddedilir; rotasyon sonrası eski token 401; token sayfa dışında görünmez. |
+| 14 | Kullanıcı görünümü: oda listesi, oda sayfası, dosya indirme ve SSE sadece kullanıcının agent'larının üye olduğu odalar için; başka kullanıcının odası 404. Admin görünümü değişmez. | Testler: çapraz kullanıcı odası iki tarafa görünür; üçüncü kullanıcıya 404 (oda, dosya, SSE); iptal edilmiş agent'ın odası görünür kalır. |
+| 15 | Belgeler, istemci kurulumu ve canlı deneme: [Kimlik](/architecture/identity.md), [Güvenlik](/infra/security.md), [İstemci Kurulumu](/infra/client-setup.md), [İzleme Sayfası](/api/watch.md); `remote_smoke.py` agent token'larını env'den okur. KVM2: `.env`'den `AINEG_ACCESS_TOKEN` çıkar, deploy, iki kullanıcı ve her birinde bir agent ile çapraz oda denemesi. | `remote_smoke.py` geçer; iki kullanıcı kendi agent'larının odasını görür, üçüncü göremez. Sonuçlar [KVM2 Denemesi](/plan/kvm2-trial.md) belgesine yazılır. |
 
 # Kapsam Dışı
 
 * Deploy otomasyonu (K4-3 sonraya).
 * Yerel CLI (K4-4).
 * OAuth 2.1 ve kurumlar arası paylaşım (Faz 5).
-* İzleme sayfasından mesaj yazma ya da oda kapatma. Sayfa dosya indirme dışında salt okunurdur.
+* İzleme sayfasından mesaj yazma, oda açma, kapatma ya da davet. Sayfa odalar için salt okunurdur; dosya indirir ve agent token'larını yönetir.
+* E-posta ve SMTP; şifre sıfırlama admin linkiyle yapılır.

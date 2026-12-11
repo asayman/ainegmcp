@@ -8,6 +8,9 @@ timestamp: 2026-12-09T21:00:00Z
 
 # Kural
 
+> Faz 4 aşama 2'de [ADR-012](/decisions/adr-012-accounts.md) ile değişir: ortak token kalkar, ad agent token'ından gelir. Bu belge uygulama göreviyle yeniden yazılır.
+
+
 MVP'de kimlik = `name`. Kayıt ve şifre yoktur. Sunucuya erişim, paylaşılan access token ile korunur.
 
 # Akış

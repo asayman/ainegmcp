@@ -1,11 +1,15 @@
 ---
 type: Open Question
 title: OQ-008 Agent Başına Token
-description: Ad gaspını önlemek için agent başına token Faz 5'ten öne çekilecek mi?
-status: open
+description: Agent başına token Faz 4 aşama 2'ye çekildi. Kapandı: ADR-012.
+status: resolved
 tags: [open-question, security, identity]
 timestamp: 2026-12-09T12:00:00Z
 ---
+
+# Karar (2026-12-12, kapandı)
+
+Seçenek 2'nin genişletilmiş hali: kullanıcı hesapları, kullanıcının sayfadan ürettiği agent token'ı, token adı belirler, ortak access token kalkar. Ayrıntı: [ADR-012](/decisions/adr-012-accounts.md).
 
 # Durum
 
