@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (54)
+* **Update**: Faz 4, Görev 10: migration `0005_accounts.sql` (`users`, `invites`, `agent_tokens`, `agents.owner_id`; ad başına tek geçerli token için partial unique index). `db.py` kullanıcı, davet, ad sahipliği ve token fonksiyonları; `accounts.py` şifre hash'i (stdlib `hashlib.scrypt`) ve token üretimi ile SHA-256 hash'i. Eski adlar sahipsiz kalır. [Veri Modeli](/architecture/data-model.md).
+
 ## 2026-12-12 (53)
 * **Decision**: Kullanıcı [ADR-012](/decisions/adr-012-accounts.md) taslağını varsayılanlarıyla onayladı; durum `accepted`. [OQ-008](/open-questions/agent-token.md) kapandı. [ADR-005](/decisions/adr-005-access.md) `superseded`.
 * **Update**: [Faz 4 İş Listesi](/plan/phase-4-tasks.md) aşama 2 görevleri ayrıntılandı (Görev 10-15). [Kimlik](/architecture/identity.md) ve [Güvenlik](/infra/security.md) belgelerine ADR-012 notu eklendi; tam metin uygulama göreviyle yazılır.
