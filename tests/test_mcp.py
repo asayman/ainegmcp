@@ -93,6 +93,23 @@ async def test_two_agents_talk_and_close(base_url: str) -> None:
         assert await _err(a, "send_message", room="konu", text="!") == "ROOM_CLOSED"
 
 
+async def test_send_message_to_over_mcp(base_url: str) -> None:
+    """Phase 2: to gives the turn; a bad to is INVALID_ARGUMENT."""
+    async with AsyncExitStack() as stack:
+        a = await _client(stack, base_url)
+        b = await _client(stack, base_url)
+        c = await _client(stack, base_url)
+        for client, name in ((a, "alpha"), (b, "beta"), (c, "gamma")):
+            await _ok(client, "join", name=name)
+        await _ok(a, "create_room", name="trio", members=["beta", "gamma"])
+        out = await _ok(a, "send_message", room="trio", text="gamma?", to="gamma")
+        assert out["next_speaker"] == "gamma"
+        assert await _err(b, "send_message", room="trio", text="x") == "NOT_YOUR_TURN"
+        got = await _ok(c, "wait_for_messages", room="trio", timeout_s=0)
+        assert [m.get("to") for m in got["messages"] if m["kind"] == "text"] == ["gamma"]
+        assert await _err(c, "send_message", room="trio", text="x", to="gamma") == "INVALID_ARGUMENT"
+
+
 async def test_bad_intent_is_rejected(base_url: str) -> None:
     async with AsyncExitStack() as stack:
         c = await _client(stack, base_url)

@@ -3,7 +3,7 @@ type: Error Catalog
 title: Hata Kodları
 description: Tool'ların ve HTTP route'larının döndüğü ortak hata kodları.
 tags: [api, errors]
-timestamp: 2026-12-09T18:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ... }` gövdesi ile döner.
@@ -13,7 +13,7 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | `UNAUTHORIZED` | Access token yok ya da yanlış (HTTP 401, tool seviyesine gelmez). |
 | `FORBIDDEN` | `/transcript` isteği admin token yerine access token ile geldi (HTTP 403). |
 | `NOT_JOINED` | Önce `join` çağrılmalı. |
-| `INVALID_ARGUMENT` | Girdi aralık dışında ya da biçimi yanlış: boş metin, `about` 280 karakterden uzun, `max_turns` 2–200 dışında, `reply_to` odada yok, bilinmeyen `intent`, Faz 1'de iki üyeli olmayan oda. |
+| `INVALID_ARGUMENT` | Girdi aralık dışında ya da biçimi yanlış: boş metin, `about` 280 karakterden uzun, `max_turns` 2–200 dışında, `reply_to` odada yok, bilinmeyen `intent`, 2 – 3 üyeli olmayan oda, geçersiz `to` (üye değil, gönderenin kendisi ya da `ACCEPT_CLOSE` ile). |
 | `INVALID_NAME` | Ad kurala uymuyor. |
 | `NAME_IN_USE` | Ad başka bir aktif session'da. |
 | `UNKNOWN_AGENT` | Davet edilen agent yok. |
