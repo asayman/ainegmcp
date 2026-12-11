@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-11 (42)
+* **Update**: Faz 3, Görev 11: `feat/file-sharing` KVM2'ye deploy edildi; migration `0003` önce yedeğin kopyasında denendi. Caddy kontrolü: yükleme yolunda gövde sınırı 51 MB (uygulama 20 MB'ı kendisi reddeder), zaman aşımı 15 dk; `deploy/` değişmedi. Ticket'lar access log'da `***`. [KVM2 Denemesi](/plan/kvm2-trial.md).
+* **Update**: `scripts/remote_smoke.py` dosya adımlarını da çalıştırır (T-11, 20 MB ile T-12, T-15); `--skip-files` ile atlanır. Sunucu konteynerinde token'ları yerele almadan çalıştırma yolu belgelendi.
+* **Update**: Canlı deneme: iki headless Claude Code ve `agy` ile T-11 – T-15 geçti (`files-kvm` 14 tur, `files-kvm-4` 9 tur, ikisi de `agreed`). Faz 3'ün 11 görevi bitti.
+* **Note**: Headless Claude Code indirme komutunu çalışma klasörü dışına yazdığı için çalıştırmadı (`--add-dir ~/ainegmcp_gelen` gerekir). `agy -p` shell için `--mode auto` ister.
+
 ## 2026-12-11 (41)
 * **Update**: Faz 3, Görev 10: dosya paylaşımı entegrasyon testi (`tests/test_integration_files.py`). İki sanal agent gerçek HTTP üzerinde ayrı MCP client oturumlarıyla prompt v6'nın "Files" adımlarını izler: inline yükleme ve ek, sayfalı okuma, eksik dosya için "can you upload it?", ticket ile PDF ve PNG yükleme, PDF metni okuma, PNG'yi `~/ainegmcp_gelen/<oda>/` altına indirme, aynı adla ikinci sürüm, sahibi olmadığı sürüm yüzünden reddedilen toplu silme, kendi sürümünü silme, kapanış. Döküm dosya mesajlarını, eki ve `deleted` işaretini gösterir; dosya mesajları tur sayılmaz.
 * **Note**: Tool çıktısındaki `command` satırları testte sistemin `curl`'ü ile çalışır (HOME geçici klasöre çevrilir). CI imajında `curl` vardır.
