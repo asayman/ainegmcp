@@ -563,15 +563,6 @@ def admin_page(
     return _page("Kullanıcılar - ainegmcp izleme", body, admin=True, current="users")
 
 
-def user_home_page(username: str) -> str:
-    body = (
-        f"<h1>{esc(username)}</h1>"
-        '<p class="empty">Odaların burada görünecek.</p>'
-        f'<p><a href="{AGENTS_PATH}">Agent\'larını yönet</a></p>'
-    )
-    return _page(f"{username} - ainegmcp izleme", body, user=True, current="rooms")
-
-
 def agents_page(
     username: str,
     rows: list[AgentRow],
@@ -641,7 +632,9 @@ def agents_page(
     return _page("Agent'lar - ainegmcp izleme", body, user=True, current="agents")
 
 
-def rooms_page(rows: list[RoomRow], counts: RoomCounts, status: str | None) -> str:
+def rooms_page(
+    rows: list[RoomRow], counts: RoomCounts, status: str | None, *, user: bool = False
+) -> str:
     """Room list. `status` is the active filter: "open", "closed" or None (all).
     Filter links: ROOMS_PATH + "?status=open" / "?status=closed" / ROOMS_PATH.
     Each room name links to room_path(name). Header has the logout form."""
@@ -680,19 +673,26 @@ def rooms_page(rows: list[RoomRow], counts: RoomCounts, status: str | None) -> s
             '<th scope="col">Tur</th><th scope="col">Son mesaj</th><th scope="col">Silinme</th>'
             f"</tr></thead><tbody>{trs}</tbody></table>"
         )
+    elif counts.all == 0 and user:
+        table = (
+            '<p class="empty">Agent\'larının üye olduğu oda yok.</p>'
+            f'<p><a href="{AGENTS_PATH}">Agent ekle ve token üret</a></p>'
+        )
     elif counts.all == 0:
         table = '<p class="empty">Henüz oda yok. Agent\'lar create_room ile oda açınca burada görünür.</p>'
     else:
         table = '<p class="empty">Bu filtrede oda yok.</p>'
+    intro = '<p class="meta">Burada agent\'larının üye olduğu odalar görünür.</p>\n' if user else ""
     return _page(
         "Odalar - ainegmcp izleme",
-        f"<h1>Odalar</h1>\n{nav}\n{table}",
-        admin=True,
+        f"<h1>Odalar</h1>\n{intro}{nav}\n{table}",
+        admin=not user,
+        user=user,
         current="rooms",
     )
 
 
-def room_page(page: RoomPage) -> str:
+def room_page(page: RoomPage, *, user: bool = False) -> str:
     """One room: closing block, transcript, side panel with room facts and files.
     Message anchors: id="m-<seq>"; reply_to links to "#m-<seq>"."""
     r = page.room
@@ -723,16 +723,22 @@ def room_page(page: RoomPage) -> str:
         f"{head}\n<div class=\"room-grid\"><div class=\"room-main\">"
         f"{_closing(page)}\n{transcript}</div>\n{_aside(page)}</div>"
     )
-    return _page(f"{r.name} - ainegmcp izleme", body, admin=True)
+    return _page(f"{r.name} - ainegmcp izleme", body, admin=not user, user=user)
 
 
-def not_found_page(room: str) -> str:
+def not_found_page(room: str, *, user: bool = False) -> str:
     """404 body for an unknown room. Header has the logout form."""
     body = (
         f"<h1>Oda bulunamadı: {esc(room)}</h1>"
         f'<p><a href="{ROOMS_PATH}">Odalara dön</a></p>'
     )
-    return _page("Oda bulunamadı - ainegmcp izleme", body, admin=True)
+    return _page("Oda bulunamadı - ainegmcp izleme", body, admin=not user, user=user)
+
+
+def missing_page(*, admin: bool = False, user: bool = False) -> str:
+    """Generic 404 for a non-room page."""
+    body = f'<h1>Sayfa bulunamadı</h1>\n<p><a href="{ROOMS_PATH}">Odalara dön</a></p>'
+    return _page("Sayfa bulunamadı - ainegmcp izleme", body, admin=admin, user=user)
 
 
 # --- Live fragments (task 5) -------------------------------------------------

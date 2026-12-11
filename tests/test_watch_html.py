@@ -58,7 +58,10 @@ def _all_pages() -> list[str]:
         w.link_invalid_page(),
         w.admin_page([]),
         w.admin_page([_user(), _user(id=2, disabled_at=T)], new_link=_link(), notice="ok"),
-        w.user_home_page("bob"),
+        w.rooms_page([], w.RoomCounts(0, 0), None, user=True),
+        w.room_page(_page(messages=[_msg()]), user=True),
+        w.not_found_page("x", user=True),
+        w.missing_page(),
     ]
 
 
@@ -147,7 +150,7 @@ def test_account_pages_escape():
         w.admin_page([_user(username=EVIL)], new_link=link, notice=EVIL),
         w.join_page("reset", username=EVIL, error=EVIL),
         w.join_page("register", username=EVIL),
-        w.user_home_page(EVIL),
+        w.not_found_page(EVIL, user=True),
         w.login_page(EVIL, username=EVIL, admin_error=EVIL),
     ]
     for doc in docs:
@@ -195,9 +198,37 @@ def test_admin_nav():
     assert f'href="{w.ADMIN_PATH}"' in rooms and 'aria-current="page">Odalar' in rooms
     users = w.admin_page([])
     assert 'aria-current="page">Kullanıcılar' in users
-    home = w.user_home_page("bob")
+    home = w.rooms_page([], w.RoomCounts(0, 0), None, user=True)
     assert w.ADMIN_PATH not in home and "Kullanıcılar" not in home and w.LOGOUT_PATH in home
     assert f'href="{w.AGENTS_PATH}"' in home and 'aria-current="page">Odalar' in home
+
+
+def test_user_pages_nav():
+    docs = [
+        w.room_page(_page(messages=[_msg()]), user=True),
+        w.not_found_page("x", user=True),
+        w.missing_page(user=True),
+    ]
+    for doc in docs:
+        assert f'href="{w.AGENTS_PATH}"' in doc and w.ADMIN_PATH not in doc
+        assert "Kullanıcılar" not in doc
+    for doc in (w.room_page(_page(messages=[_msg()])), w.not_found_page("x"), w.missing_page(admin=True)):
+        assert f'href="{w.ADMIN_PATH}"' in doc
+
+
+def test_user_rooms_empty_state():
+    doc = w.rooms_page([], w.RoomCounts(0, 0), None, user=True)
+    assert "üye olduğu oda yok" in doc and f'href="{w.AGENTS_PATH}"' in doc
+    assert "Agent ekle ve token üret" in doc
+
+
+def test_missing_page():
+    for kw in ({"admin": True}, {"user": True}, {}):
+        doc = w.missing_page(**kw)
+        assert "<h1>Sayfa bulunamadı</h1>" in doc
+        assert f'href="{w.ROOMS_PATH}">Odalara dön' in doc
+        assert "<title>Sayfa bulunamadı - ainegmcp izleme</title>" in doc
+    assert "top-nav" not in w.missing_page()
 
 
 def _agent(**kw) -> w.AgentRow:
