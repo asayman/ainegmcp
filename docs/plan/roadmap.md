@@ -44,6 +44,7 @@ timestamp: 2026-12-09T00:00:00Z
 * Saklama politikasının uygulanması.
 * Kayıt ve agent token'ı üretme (aşama 2); her kullanıcı kendi agent'larının dosyalarını izler ve indirir. [OQ-008](/open-questions/agent-token.md) Faz 5'ten öne çekildi.
 * Görevler: [Faz 4 İş Listesi](/plan/phase-4-tasks.md).
+* Durum (2026-12-12): aşama 1 bitti ve KVM2'de çalışıyor (saklama, metrikler, izleme sayfası, yedek geri yükleme). Aşama 2 kimlik ADR'si ile başlar.
 
 # Faz 5 — Kimlik ve Çok Kullanıcı
 

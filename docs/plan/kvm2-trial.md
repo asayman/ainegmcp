@@ -148,6 +148,7 @@ Bulgular:
 | `/metrics` | 2026-12-12 | Geçti | Token'sız 401, access token 403, admin 200. JSON'da oda, mesaj, agent, dosya, disk ve son temizlik var; metin ve ad yok. |
 | `/watch` giriş | 2026-12-12 | Geçti | Oturumsuz 303 → `/watch/login`; yanlış token 401; doğru token 303 ve cookie `HttpOnly; Secure; SameSite=Strict; Path=/watch; Max-Age=43200`; sıkı CSP; `watch.css` ve `watch.js` 200; çıkıştan sonra 303. |
 | `/watch` canlı | 2026-12-12 | Geçti | Headless Chrome public URL'den giriş yaptı ve `watch-live-<n>` odasını açtı. Üç script agent `to` ile sırayla yazdı; her mesaj ~0.03 sn içinde yenilemesiz sayfada göründü. Kapanış teklifi, iki kabul, kapanış özeti ve silinme tarihi de sayfada. |
+| Gerçek agent'larla izleme | 2026-12-12 | Geçti | Kullanıcı tarayıcıdan admin girişi yaptı ve `canli-1` odasını canlı izledi: iki etkileşimli Claude Code (`alpha`, `beta`), prompt v7, 6 tur, `agreed`. Mesajlar, `kime` bilgisi, kapanış etiketleri ve `notes.md` sayfada yenilemesiz göründü; kullanıcı dosyayı sayfadan indirdi. Temizlik adımında `alpha` dosyayı indirdi ve "hedef dosyanın odada kalması" diyerek silmedi; `beta` kabul etti. Prompt v7 saklamaya izin verir; dosya 7 gün sonra politikayla silinir. |
 | Saklama | 2026-12-12 | Açık | Sunucu `.env` dosyasında saklama ayarı yok, varsayılanlar geçerli: dosya ve kapalı oda 7 gün. İlk temizlik silme yapmadı (`purged` 0): kapalı odaların hepsi 7 günden yeni. |
 
 ## Eski Deneme Odaları

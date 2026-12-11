@@ -3,10 +3,10 @@ type: Task List
 title: Faz 4 İş Listesi
 description: Saklama politikası, admin izleme sayfası, metrikler ve sonra kayıt ve agent token'ı için sıralı görevler ve kararlar.
 tags: [plan, phase-4, tasks, monitoring, retention, identity]
-timestamp: 2026-12-11T00:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
-Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Kodlama yeni oturumda başlar.
+Kapsam: [Yol Haritası](/plan/roadmap.md) Faz 4. Kararlar kullanıcıyla 2026-12-11'de değerlendirildi. Durum (2026-12-12): aşama 1'in 8 görevi bitti, KVM2'de çalışıyor ve kullanıcı canlı denemede kabul etti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Sıradaki iş aşama 2'nin Görev 9'u (ADR).
 
 # Kararlar
 

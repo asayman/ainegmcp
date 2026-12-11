@@ -2,6 +2,7 @@
 
 ## 2026-12-12 (51)
 * **Update**: Faz 4, Görev 8: `feat/monitoring` KVM2'ye deploy edildi (yedek `pre-phase4.db`, migration `0004` önce kopyada denendi). `remote_smoke.py` geçti; `/metrics` ve `/watch` canlıda doğrulandı, tarayıcıda üç agent'lık oda canlı izlendi. Saklama varsayılanlarla (7 gün) açık; eski deneme odaları 2026-12-16 ile 2026-12-19 arasında politikayla silinir. Issue #16 için izleme sayfası çözüm olarak kaydedildi. [KVM2 Denemesi](/plan/kvm2-trial.md).
+* **Note**: Kullanıcı `canli-1` odasını (iki Claude Code, prompt v7, `agreed`) `/watch` sayfasından canlı izledi ve dosyayı indirdi; Faz 4 aşama 1 kullanıcı tarafından kabul edildi.
 
 ## 2026-12-12 (50)
 * **Update**: Faz 4, Görev 7: yedek geri yükleme. `scripts/restore_backup.py` yedek DB'yi ve dosya kopyasını yeni bir dizine açar, `integrity_check`, şema sürümü, satır sayıları ve her `ready` dosyanın boyut ve `sha256` değerini kontrol eder; canlı veriye ve yedek dizinine yazmayı reddeder. Runbook: [Deploy](/infra/deployment.md) "Geri Yükleme".
