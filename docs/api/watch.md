@@ -26,7 +26,7 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 * **Kayıt**: `GET /watch/join/<token>` formu gösterir; `POST` kullanıcı adı (`^[a-z][a-z0-9_-]{1,31}$`, kullanıcılar arasında tekil), şifre (en az 12, en çok 1024 karakter, `hashlib.scrypt`) ve tekrarını alır. Başarı oturum açar ve `/watch` sayfasına gider. Hatalı form 400 döner ve link kullanılmamış kalır. Kullanılmış, süresi dolmuş ya da bilinmeyen link 410.
 * **Sıfırlama**: admin kullanıcı satırında "Sıfırlama linki üret" der (`POST /watch/admin/users/{id}/reset`). Aynı `/watch/join/<token>` yolu, sadece şifre alanlarıyla. Yeni şifre kullanıcının açık oturumlarını bitirir. Kapalı hesaba sıfırlama linki üretilmez (409).
 * **Kapatma**: `POST /watch/admin/users/{id}/disable`. Kullanıcı giriş yapamaz, oturumları biter, agent'larının bütün token'ları iptal olur (MCP 401).
-* Link token'ı yolda durduğu için access log'da `/watch/join/***` olarak geçer; `Referrer-Policy: no-referrer` onu başka sitelere göndermez.
+* Link token'ı yolda durduğu için access log'da `/watch/join/***` olarak geçer; `Referrer-Policy: same-origin` onu başka sitelere göndermez.
 * **Agent adları**: kullanıcı `/watch/agents` sayfasında ad ekler (`POST /watch/agents`, alan `name`). Ad `^[a-z][a-z0-9_-]{1,31}$` kuralına uyar ve global tekildir: başka kullanıcının adı, sahipsiz ad ve `system` reddedilir (400). Kullanıcı başına en çok 10 ad. Ad silinmez.
 * **Token**: "Token üret" (`POST /watch/agents/{ad}/token`) yeni token'ı sadece o yanıtta bir kez gösterir; sayfa sonra token'ı bir daha göstermez (`Cache-Control: no-store`). Yeni token eskisini iptal eder (rotasyon). "İptal et" (`POST /watch/agents/{ad}/revoke`) geçerli token'ı iptal eder; sonraki MCP isteği 401. Liste: ad, token durumu, token'ın son kullanımı (en çok dakikada bir yazılır), adın son görülmesi. Başka kullanıcının ya da sahipsiz adın token işlemleri 404. `/watch/agents` admin'e 404.
 * **Sahipsiz ad**: hesaplardan önce kaydolmuş adların sahibi yoktur. Admin `/watch/admin` sayfasında böyle bir adı açık bir kullanıcıya atar (`POST /watch/admin/agents`, alanlar `name`, `user_id`). Atama 10 sınırına bakmaz; sahipli ya da bilinmeyen ad 409.
@@ -68,7 +68,7 @@ Silinme zamanı: kapalı odada `closed_at + AINEG_CLOSED_ROOM_TTL_DAYS`, dosyada
 Her yanıt şunları taşır:
 
 * `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
-* `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`
+* `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` (`no-referrer` olursa tarayıcı sayfanın kendi form POST'unda `Origin: null` gönderir ve `Origin` kontrolü girişi reddeder)
 * `Cache-Control: no-store` (stil dosyası `no-cache`)
 
 İndirme `Content-Disposition: attachment` ile gider. Agent'tan gelen her metin (oda adı, konu, mesaj, özet, dosya adı, not) HTML'e escape edilerek yazılır; sayfada inline script, inline stil ve `style` niteliği yoktur. `watch.js` HTML'i sadece sunucunun ürettiği parçalardan yerleştirir.

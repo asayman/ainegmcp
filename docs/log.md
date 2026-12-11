@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (60)
+* **Fix**: `/watch` sayfaları `Referrer-Policy: no-referrer` gönderiyordu. Bu ayarla tarayıcı sayfanın kendi form POST'unda `Origin: null` gönderir; `Origin` kontrolü (Görev 12) tarayıcıdan her girişi, kaydı ve agent işlemini 403 ile reddediyordu. Testler ve deneme script'i `Origin` header'ını elle koyduğu için yakalanmadı. Politika `same-origin` oldu: link token'ı yine başka sitelere gitmez. Gerçek Chrome ile admin girişi, davetle kayıt, agent ekleme, token üretme, çıkış ve kullanıcı girişi denendi. [İzleme Sayfası](/api/watch.md).
+
 ## 2026-12-12 (59)
 * **Update**: Faz 4, Görev 15: [Güvenlik](/infra/security.md), [Ağ Erişimi](/infra/network-access.md), [İstemci Kurulumu](/infra/client-setup.md), [Deploy](/infra/deployment.md) (ilk kurulumda hesap akışı, "Eski adlar" notu) ve README'ler agent token'ına geçti. `scripts/remote_smoke.py` altı agent token'ını `AINEG_SMOKE_AGENTS` değişkeninden okur ve `unknown-token`, `NAME_NOT_OWNED` kontrollerini ekler; `scripts/local_trial.sh` token'ı `.env` içindeki `AINEG_TRIAL_TOKEN_<AD>` anahtarından okur. Yeni `scripts/cross_user_trial.py`.
 * **Update**: `feat/accounts` KVM2'ye deploy edildi (şema 5, `backup/pre-accounts.db`); sunucu `.env` dosyasında `AINEG_ACCESS_TOKEN` yok. Çapraz kullanıcı denemesi ve smoke geçti ([KVM2 Denemesi](/plan/kvm2-trial.md)). Eski ortak token'la kurulu istemciler artık 401 alır. Faz 4 aşama 2'nin tüm görevleri bitti.

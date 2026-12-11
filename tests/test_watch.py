@@ -64,6 +64,9 @@ async def test_login_page_is_a_post_form_under_csp(admin_url: str) -> None:
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
     assert r.headers["cache-control"] == "no-store"
+    # Not "no-referrer": with it, browsers send `Origin: null` on the page's
+    # own form POSTs, and the Origin check refuses every login (bug 2026-12-12).
+    assert r.headers["referrer-policy"] == "same-origin"
     assert 'method="post"' in r.text and 'name="token"' in r.text
     assert "set-cookie" not in r.headers
 

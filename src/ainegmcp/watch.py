@@ -80,7 +80,9 @@ HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
+    # same-origin, not no-referrer: with no-referrer browsers send `Origin: null`
+    # on the page's own form POSTs and the Origin check refuses them.
+    "Referrer-Policy": "same-origin",
     "Cache-Control": "no-store",
 }
 
@@ -372,7 +374,7 @@ class Watch:
         """Invite (`register`) or reset link: `/watch/join/<token>`.
 
         The token is a credential in the path, like a file ticket: app.py
-        masks it in the access log, and `Referrer-Policy: no-referrer` keeps
+        masks it in the access log, and `Referrer-Policy: same-origin` keeps
         it out of other sites' logs.
         """
         token = request.path_params["token"]
