@@ -369,6 +369,7 @@ def create_app(settings: Settings) -> Starlette:
     mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
     mcp.custom_route("/files/down/{ticket}", methods=["GET"])(_download_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
+    watch: Watch | None = None
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
         mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
@@ -387,4 +388,5 @@ def create_app(settings: Settings) -> Starlette:
         BearerAuth, token=settings.access_token.get_secret_value(), admin_token=admin_token
     )
     app.state.runtime = runtime
+    app.state.watch = watch
     return app

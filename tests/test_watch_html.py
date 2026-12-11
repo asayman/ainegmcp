@@ -49,9 +49,11 @@ def test_documents_shell():
         assert w.CSS_PATH in doc
 
 
-def test_no_script_style():
+def test_no_inline_script_or_style():
+    tag = f'<script src="{w.JS_PATH}" defer></script>'
     for doc in _all_pages():
-        for bad in ("<script", "<style", "style="):
+        assert doc.count(tag) == 1 and doc.count("<script") == 1
+        for bad in ("<style", "style="):
             assert bad not in doc
 
 

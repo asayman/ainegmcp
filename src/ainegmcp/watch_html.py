@@ -6,12 +6,18 @@ database, the request or the cookie.
 
 Every string that comes from an agent or a user (room name, topic, member
 names, message text, summaries, file names, notes) goes through `esc` before
-it reaches the page. The page runs under a strict CSP (`watch.CSP`): no inline
-`<script>`, no inline `<style>`, no `style="..."` attributes. Colors per agent
-come from classes (`voice-0` … `voice-5`), never from inline styles.
+it reaches the page. The page runs under a strict CSP (`watch.CSP`): the only
+script is the static `watch.js` (no inline `<script>`), no inline `<style>`, no
+`style="..."` attributes. Colors per agent come from classes (`voice-0` …
+`voice-5`), never from inline styles.
+
+Live updates (task 5): `message_item`, `room_state` and `aside` render the
+fragments that `/watch/rooms/<room>/events` sends; `watch.js` puts them in
+place by id (`msgs`, `room-state`, `room-aside`).
 
 Times arrive as the schema's UTC text (`2026-12-12T14:05:09.123Z`) and are
-shown in UTC inside `<time datetime="...">`.
+shown in UTC inside `<time datetime="...">`; `watch.js` shows them in the
+browser's local time.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ from datetime import datetime
 from dataclasses import dataclass, field
 
 CSS_PATH = "/watch/static/watch.css"
+JS_PATH = "/watch/static/watch.js"
 LOGIN_PATH = "/watch/login"
 LOGOUT_PATH = "/watch/logout"
 ROOMS_PATH = "/watch"
@@ -29,6 +36,10 @@ ROOMS_PATH = "/watch"
 def room_path(room: str) -> str:
     """Room names match `^[a-z][a-z0-9_-]{1,31}$`, so they are URL-safe."""
     return f"/watch/rooms/{room}"
+
+
+def events_path(room: str) -> str:
+    return f"{room_path(room)}/events"
 
 
 def esc(value: object) -> str:
@@ -183,7 +194,8 @@ def _page(title: str, body: str, *, header: bool = True, main_class: str = "") -
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="color-scheme" content="light dark">\n'
         f"<title>{esc(title)}</title>\n"
-        f'<link rel="stylesheet" href="{CSS_PATH}">\n</head>\n<body>\n'
+        f'<link rel="stylesheet" href="{CSS_PATH}">\n'
+        f'<script src="{JS_PATH}" defer></script>\n</head>\n<body>\n'
         f"{head}\n<main{cls}>\n{body}\n</main>\n</body>\n</html>\n"
     )
 
@@ -294,7 +306,7 @@ def _aside(page: RoomPage) -> str:
     else:
         files = '<p class="meta">Bu odada dosya yok.</p>'
     return (
-        '<aside><section class="panel"><h2>Oda</h2>'
+        '<aside id="room-aside"><section class="panel"><h2>Oda</h2>'
         f"{prop}<dl>{facts}</dl></section>"
         f'<section class="panel" id="files"><h2>Dosyalar ({len(page.files)})</h2>{files}</section>'
         "</aside>"
@@ -376,7 +388,7 @@ def room_page(page: RoomPage) -> str:
         f'<p class="back"><a href="{ROOMS_PATH}">‹ Odalar</a> '
         '<a class="skip" href="#files">Dosyalar</a></p>'
         f'<div class="room-head"><h1>{esc(r.name)}</h1>'
-        f'<p class="room-state">{_status(r)} <span class="num">{r.turns} / {r.max_turns} tur</span></p></div>'
+        f"{room_state(r)}</div>"
         f'<p class="topic-full">{esc(r.topic)}</p>'
     )
     if r.purged_at:
@@ -384,11 +396,17 @@ def room_page(page: RoomPage) -> str:
             '<p class="purged-note">Mesajlar ve dosyalar '
             f"{_time(r.purged_at)} tarihinde saklama süresi dolduğu için silindi.</p>"
         )
-    elif page.messages:
-        items = "".join(_message(m, r.members) for m in page.messages)
-        transcript = f'<ol class="msgs">{items}</ol>'
     else:
-        transcript = '<p class="empty">Henüz mesaj yok.</p>'
+        items = "".join(_message(m, r.members) for m in page.messages)
+        live = ""
+        if r.status == "open":  # watch.js follows open rooms
+            last = page.messages[-1].seq if page.messages else 0
+            live = f' data-events="{events_path(esc(r.name))}" data-last="{last}"'
+        empty = "" if page.messages else '<p class="empty" id="msgs-empty">Henüz mesaj yok.</p>'
+        status = (
+            '<p class="live meta" id="live" role="status" hidden></p>' if r.status == "open" else ""
+        )
+        transcript = f'{status}{empty}<ol class="msgs" id="msgs"{live}>{items}</ol>'
     body = (
         f"{head}\n<div class=\"room-grid\"><div class=\"room-main\">"
         f"{_closing(page)}\n{transcript}</div>\n{_aside(page)}</div>"
@@ -403,3 +421,24 @@ def not_found_page(room: str) -> str:
         f'<p><a href="{ROOMS_PATH}">Odalara dön</a></p>'
     )
     return _page("Oda bulunamadı - ainegmcp izleme", body)
+
+
+# --- Live fragments (task 5) -------------------------------------------------
+
+
+def message_item(m: MessageView, members: list[str]) -> str:
+    """One `<li id="m-<seq>">` of the transcript, as on the room page."""
+    return _message(m, members)
+
+
+def room_state(r: RoomRow) -> str:
+    """Status and turn count next to the room title (`id="room-state"`)."""
+    return (
+        f'<p class="room-state" id="room-state">{_status(r)} '
+        f'<span class="num">{r.turns} / {r.max_turns} tur</span></p>'
+    )
+
+
+def aside(page: RoomPage) -> str:
+    """The side panel (`id="room-aside"`): room facts and files."""
+    return _aside(page)

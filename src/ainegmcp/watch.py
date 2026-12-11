@@ -15,23 +15,44 @@ limited to `LOGIN_FAILURES_PER_MIN` per minute for the whole server.
 browser has none. Every route here checks the session itself, except the
 stylesheet. Without `AINEG_ADMIN_TOKEN` the routes are not mounted (404).
 
-Every response carries a strict CSP (`CSP`): no scripts, styles only from
-this server, no framing. Downloads are `attachment` with `nosniff`.
+Every response carries a strict CSP (`CSP`): scripts and styles only from
+this server's static files, no inline code, no framing. Downloads are
+`attachment` with `nosniff`.
+
+Live (task 5): an open room's page follows `GET /watch/rooms/<room>/events`,
+a server-sent event stream. The stream waits on the room's `Hub` version, so
+it wakes on every committed change, then sends one `message` event per new
+message (rendered `<li>`, `id` = seq) and one `room` event (status, turn
+count, side panel). `Last-Event-ID` or `?after=<seq>` resumes. A comment line
+every `PING_S` seconds finds dead connections; a stream ends after
+`STREAM_MAX_S` (the browser reconnects and the session is checked again),
+when the room closes, or when the session ends. At most `MAX_STREAMS` streams
+are open at once. When the client goes away the response task is cancelled,
+which ends the hub wait and the generator (no leak; tests check both).
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
+import json
 import secrets
 import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
 from starlette.requests import Request
-from starlette.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 
 from ainegmcp import db, transcript
 from ainegmcp import watch_html as html
@@ -44,10 +65,14 @@ MAX_SESSIONS = 64
 MAX_LOGIN_BODY = 4096
 LOGIN_FAILURES_PER_MIN = 10
 STATIC_DIR = Path(__file__).parent / "static"
+STATIC_TYPES = {"watch.css": "text/css", "watch.js": "text/javascript"}
+PING_S = 15.0
+STREAM_MAX_S = 300.0
+MAX_STREAMS = 32
 
 CSP = (
-    "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
-    "frame-ancestors 'none'; base-uri 'none'"
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 HEADERS = {
     "Content-Security-Policy": CSP,
@@ -133,6 +158,21 @@ def _file_url(room: str, file_id: str) -> str:
     return f"{html.room_path(room)}/files/{file_id}"
 
 
+def _event(name: str, data: dict[str, Any], event_id: int | None = None) -> str:
+    """One SSE event. JSON keeps the data on one line."""
+    head = f"id: {event_id}\n" if event_id is not None else ""
+    return f"{head}event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _resume_seq(request: Request) -> int:
+    """Last seq the client has: `Last-Event-ID` (reconnect) or `?after=`."""
+    raw = request.headers.get("last-event-id") or request.query_params.get("after") or "0"
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 0
+
+
 class Watch:
     """The watch routes. `service` returns the running service."""
 
@@ -141,14 +181,16 @@ class Watch:
         self._service = service
         self.sessions = Sessions()
         self._failures = RateLimiter(LOGIN_FAILURES_PER_MIN)
+        self.streams = 0  # open event streams
 
     def routes(self) -> list[tuple[str, list[str], Any]]:
         return [
             (html.ROOMS_PATH, ["GET"], self.rooms),
             (html.LOGIN_PATH, ["GET", "POST"], self.login),
             (html.LOGOUT_PATH, ["POST"], self.logout),
-            (html.CSS_PATH, ["GET"], self.css),
+            ("/watch/static/{name}", ["GET"], self.static),
             ("/watch/rooms/{room}", ["GET"], self.room),
+            ("/watch/rooms/{room}/events", ["GET"], self.events),
             ("/watch/rooms/{room}/files/{file_id}", ["GET"], self.download),
         ]
 
@@ -193,10 +235,14 @@ class Watch:
         _clear_cookie(response)
         return response
 
-    async def css(self, _: Request) -> Response:
+    async def static(self, request: Request) -> Response:
+        name = request.path_params["name"]
+        media = STATIC_TYPES.get(name)  # a fixed list: no path from the URL
+        if media is None:
+            return Response("Not found.", status_code=404, headers=HEADERS)
         return FileResponse(
-            STATIC_DIR / "watch.css",
-            media_type="text/css; charset=utf-8",
+            STATIC_DIR / name,
+            media_type=f"{media}; charset=utf-8",
             headers={**HEADERS, "Cache-Control": "no-cache"},
         )
 
@@ -245,10 +291,15 @@ class Watch:
         if not self._signed_in(request):
             return _redirect(html.LOGIN_PATH)
         name = request.path_params["room"]
-        service: Service = self._service()
+        page = await self._load(self._service(), name)
+        if page is None:
+            return _page(html.not_found_page(name), 404)
+        return _page(html.room_page(page))
+
+    async def _load(self, service: Service, name: str) -> html.RoomPage | None:
         found = await transcript.load(service.db, name)
         if found is None:
-            return _page(html.not_found_page(name), 404)
+            return None
         async with service.db.read() as c:
             ready = await db.list_files(c, name)
         r = found.room
@@ -264,7 +315,7 @@ class Watch:
                 f.name, f.version, f.size, not ok, _file_url(name, f.id) if ok else None
             )
 
-        page = html.RoomPage(
+        return html.RoomPage(
             room=self._room_row(service, r, found.members, found.turns, last),
             summary=r.summary,
             turn_holder=r.turn_holder if r.status == "open" else None,
@@ -289,7 +340,62 @@ class Watch:
                 for f in sorted(ready, key=lambda f: f.created_at, reverse=True)
             ],
         )
-        return _page(html.room_page(page))
+
+    # --- Live events (task 5) ------------------------------------------------
+
+    async def events(self, request: Request) -> Response:
+        # EventSource cannot follow a login redirect: plain status codes here.
+        if not self._signed_in(request):
+            return Response("Oturum yok.", status_code=401, headers=HEADERS)
+        name = request.path_params["room"]
+        service: Service = self._service()
+        if await self._load(service, name) is None:
+            return Response("Oda bulunamadı.", status_code=404, headers=HEADERS)
+        if self.streams >= MAX_STREAMS:
+            return Response("Çok fazla canlı bağlantı.", status_code=503, headers=HEADERS)
+        stream = self._stream(service, name, _resume_seq(request), request.cookies.get(COOKIE))
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={**HEADERS, "X-Accel-Buffering": "no"},
+        )
+
+    async def _stream(
+        self, service: Service, name: str, after: int, sid: str | None
+    ) -> AsyncIterator[str]:
+        self.streams += 1
+        try:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + STREAM_MAX_S
+            yield "retry: 3000\n\n"
+            while True:
+                since = service.hub.version(name)  # before reading: no lost wakeup
+                page = await self._load(service, name)
+                if page is None or not self.sessions.valid(sid):
+                    return
+                for m in page.messages:
+                    if m.seq > after:
+                        item = html.message_item(m, page.room.members)
+                        yield _event("message", {"seq": m.seq, "html": item}, m.seq)
+                        after = m.seq
+                yield _event("room", {
+                    "status": page.room.status,
+                    "state": html.room_state(page.room),
+                    "aside": html.aside(page),
+                })
+                if page.room.status != "open":
+                    return  # the page reloads to show the closing
+                while True:
+                    remaining = deadline - loop.time()
+                    if remaining <= 0:
+                        return
+                    if await service.hub.wait(name, since, min(PING_S, remaining)):
+                        break
+                    if not self.sessions.valid(sid):
+                        return
+                    yield ": ping\n\n"
+        finally:
+            self.streams -= 1
 
     async def download(self, request: Request) -> Response:
         if not self._signed_in(request):

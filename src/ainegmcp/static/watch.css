@@ -140,3 +140,12 @@ main.login { max-width: 22rem; margin: 4rem auto 0; }
   .msg { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
   .msg-cue { flex-direction: row; flex-wrap: wrap; gap: .1rem .75rem; align-items: baseline; }
 }
+
+/* live (task 5) */
+.live[hidden] { display: none; }
+.live { margin: .9rem 0 0; display: flex; align-items: center; gap: .45rem; }
+.live::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--graphite); }
+.live[data-state="on"]::before { background: var(--v0); }
+.live[data-state="retry"]::before { background: var(--v2); }
+.msg-new { animation: flash 1.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .msg-new { animation: none; } }

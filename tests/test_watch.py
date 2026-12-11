@@ -157,7 +157,7 @@ async def test_agent_text_is_escaped_everywhere(admin_url: str) -> None:
         r = await _req(admin_url, "GET", path, sid=sid)
         assert r.status_code == 200, path
         assert r.headers["content-security-policy"] == CSP
-        assert "<script" not in r.text and EVIL not in r.text
+        assert r.text.count("<script") == 1 and EVIL not in r.text  # only watch.js
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r.text
     room = (await _req(admin_url, "GET", "/watch/rooms/konu", sid=sid)).text
     assert "alpha" in room and "beta" in room and "notes.md" in room

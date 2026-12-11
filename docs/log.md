@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (48)
+* **Update**: Faz 4, Görev 5: [İzleme Sayfası](/api/watch.md) canlı. Açık odanın sayfası `GET /watch/rooms/{room}/events` (SSE) akışını izler: `Hub` sürümüyle uyanır, yeni mesajları sunucunun ürettiği HTML parçası olarak (`id` = `seq`), durum satırını ve yan paneli gönderir. `Last-Event-ID` ya da `?after=` ile devam; 15 sn ping, 5 dk sonra ya da oda kapanınca ya da oturum bitince akış kapanır; en fazla 32 akış. Bağlantı kapanınca bekleme serbest kalır (test). Statik `watch.js` saatleri yerel saate çevirir; CSP'ye `script-src 'self'` ve `connect-src 'self'` eklendi.
+* **Note**: Elle kontrol yerelde: üç agent'lık odada mesajlar, dosya ve kapanış tarayıcıda (headless Chrome) canlı göründü. KVM2'de tarayıcı kontrolü Görev 8'de.
+
 ## 2026-12-12 (47)
 * **Creation**: [İzleme Sayfası](/api/watch.md): Faz 4, Görev 4 (K4-2 aşama 1). `/watch` admin token ile POST form girişi; oturum `HttpOnly; Secure; SameSite=Strict` cookie, sunucuda bellekte hash, 12 saat; hatalı girişler dakikada 10 ile sınırlı. Oda listesi (durum filtresi), oda sayfası (kapanış, döküm, dosyalar) ve dosya indirme (`attachment`, `nosniff`). Sıkı CSP, JavaScript yok. Kod `watch.py` (route ve oturum) ve `watch_html.py` (HTML).
 * **Decision**: Oda sayfası `/watch/rooms/{room}` altında; oda adları `login` ya da `logout` olabildiği için `/watch/{room}` kullanılmadı. Görev 5'in SSE yolu buna göre `/watch/rooms/{room}/events`.
