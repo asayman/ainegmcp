@@ -24,16 +24,18 @@ import math
 import re
 import time
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+
+from ulid import ULID
 
 from ainegmcp import db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
 from ainegmcp.errors import ServiceError
-from ainegmcp.files import FileStore
+from ainegmcp.files import FileStore, check_filename, detect_mime, is_text_mime, sha256_hex
 from ainegmcp.hub import Hub
 from ainegmcp.protocol import INTENTS, ProtocolSettings
 
@@ -47,6 +49,8 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 MAX_TEXT_BYTES = 16 * 1024
 MAX_SUMMARY_BYTES = 8 * 1024
 MAX_ABOUT_CHARS = 280
+MAX_NOTE_CHARS = 280
+MAX_INLINE_FILE_BYTES = 256 * 1024
 MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
 MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
@@ -126,7 +130,18 @@ def _clamp(value: int | None, default: int, low: int, high: int) -> int:
     return max(low, min(high, int(value)))
 
 
-def _message_dict(m: db.Message) -> dict[str, Any]:
+def _file_ref(f: db.FileRecord | None) -> dict[str, Any] | None:
+    if f is None:
+        return None
+    out: dict[str, Any] = {"name": f.name, "version": f.version, "size": f.size}
+    if f.status == "deleted":
+        out["deleted"] = True
+    return out
+
+
+def _message_dict(
+    m: db.Message, files: Mapping[str, db.FileRecord] | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {
         "room": m.room,
         "seq": m.seq,
@@ -145,8 +160,14 @@ def _message_dict(m: db.Message) -> dict[str, Any]:
     if m.attachments:
         out["attachments"] = m.attachments  # resolved to name/version in Phase 3
     if m.file_id is not None:
-        out["file"] = {"id": m.file_id}  # resolved to name/version/size in Phase 3
+        out["file"] = _file_ref((files or {}).get(m.file_id)) or {"id": m.file_id}
     return out
+
+
+async def _messages_out(c: Conn, msgs: list[db.Message]) -> list[dict[str, Any]]:
+    """Message dicts with file messages resolved to name, version and size."""
+    files = await db.files_by_ids(c, [m.file_id for m in msgs if m.file_id is not None])
+    return [_message_dict(m, files) for m in msgs]
 
 
 class Service:
@@ -644,7 +665,8 @@ class Service:
             agent = await self._current(c, session_id)
             await self._member_room(c, room, agent.name)
             msgs = await db.recent_messages(c, room, limit=limit, before_seq=before_seq)
-        return {"room": room, "messages": [_message_dict(m) for m in msgs]}
+            out = await _messages_out(c, msgs)
+        return {"room": room, "messages": out}
 
     # --- files --------------------------------------------------------------
 
@@ -672,6 +694,91 @@ class Service:
             }
             for f in newest.values()
         ]
+
+    def _store(self) -> FileStore:
+        if self.files is None:
+            raise RuntimeError("the service has no file store")
+        return self.files
+
+    async def upload_text_file(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        content: str,
+        *,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> dict[str, Any]:
+        """Store a small text file and post a file message (file-sharing.md).
+
+        A file message does not use the turn: any member can upload at any
+        time, the turn holder stays the same, and waiting agents wake up.
+        """
+        check_filename(name)
+        data = content.encode("utf-8")
+        if len(data) > MAX_INLINE_FILE_BYTES:
+            raise ServiceError(
+                "TOO_LARGE",
+                "content is over 256 KB. Use request_upload for larger files.",
+                limit=MAX_INLINE_FILE_BYTES,
+            )
+        if note is not None and len(note) > MAX_NOTE_CHARS:
+            raise ServiceError("INVALID_ARGUMENT", f"note is longer than {MAX_NOTE_CHARS}.")
+        mime = detect_mime(data)
+        if not is_text_mime(mime):
+            mime = "text/plain"
+        store = self._store()
+
+        await self._settle(session_id, room)
+        file_id = str(ULID())
+        written = False
+        try:
+            async with self.db.transaction() as c:
+                agent = await self._current(c, session_id)
+                found = await self._member_room(c, room, agent.name)
+                if found.status != "open":
+                    raise ServiceError(
+                        "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+                    )
+                if reply_to is not None and await db.get_message(c, room, reply_to) is None:
+                    raise ServiceError(
+                        "INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}."
+                    )
+                retry = self._rate.retry_after(agent.name)
+                if retry is not None:
+                    raise ServiceError(
+                        "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
+                    )
+                f = await db.create_file(c, file_id, room, name, uploader=agent.name, note=note)
+                await asyncio.to_thread(store.write, room, file_id, data)
+                written = True
+                f = await db.mark_file_ready(
+                    c, file_id, size=len(data), sha256=sha256_hex(data), mime=mime
+                )
+                msg = await db.append_message(
+                    c,
+                    room,
+                    sender=agent.name,
+                    kind="file",
+                    text=note or "",
+                    file_id=file_id,
+                    reply_to=reply_to,
+                )
+        except BaseException:
+            if written:  # the transaction rolled back; do not keep orphan bytes
+                store.delete(room, file_id)
+            raise
+
+        self._rate.record(agent.name)
+        await self.hub.notify(room)
+        return {
+            "file_id": f.id,
+            "name": f.name,
+            "version": f.version,
+            "size": f.size,
+            "seq": msg.seq,
+        }
 
     async def wait_for_messages(
         self,
@@ -711,6 +818,7 @@ class Service:
                     since = self.hub.versions(keys)
 
                     messages: list[db.Message] = []
+                    files: dict[str, db.FileRecord] = {}
                     states: dict[str, dict[str, Any]] = {}
                     for r in rooms:
                         if len(messages) >= limit:
@@ -728,8 +836,13 @@ class Service:
                     if room is not None and room not in states:
                         states[room] = await self._room_state(c, rooms[0], name)
 
+                    if messages:
+                        files = await db.files_by_ids(
+                            c, [m.file_id for m in messages if m.file_id is not None]
+                        )
+
                 if messages:
-                    return self._wait_result(messages, states, timed_out=False)
+                    return self._wait_result(messages, states, timed_out=False, files=files)
                 # Nothing more will come from a closed room; do not hold the call.
                 if room is not None and rooms[0].status != "open":
                     return self._wait_result([], states, timed_out=False)
@@ -746,10 +859,14 @@ class Service:
 
     @staticmethod
     def _wait_result(
-        messages: list[db.Message], states: dict[str, dict[str, Any]], *, timed_out: bool
+        messages: list[db.Message],
+        states: dict[str, dict[str, Any]],
+        *,
+        timed_out: bool,
+        files: Mapping[str, db.FileRecord] | None = None,
     ) -> dict[str, Any]:
         return {
-            "messages": [_message_dict(m) for m in messages],
+            "messages": [_message_dict(m, files) for m in messages],
             "timed_out": timed_out,
             "rooms": states,
         }

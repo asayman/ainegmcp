@@ -6,14 +6,24 @@ kept only in the database, so it never reaches a path on disk.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import tempfile
 from pathlib import Path
 
+import magic
+
 from ainegmcp.errors import ServiceError
 
-__all__ = ["MAX_FILENAME_CHARS", "FileStore", "check_filename"]
+__all__ = [
+    "MAX_FILENAME_CHARS",
+    "FileStore",
+    "check_filename",
+    "detect_mime",
+    "is_text_mime",
+    "sha256_hex",
+]
 
 MAX_FILENAME_CHARS = 128
 _FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -39,6 +49,39 @@ def check_filename(name: str) -> str:
             "characters, and no '..'.",
         )
     return name
+
+
+# Types read_file returns as text, besides text/*.
+_TEXT_APPLICATION = {
+    "application/json",
+    "application/ld+json",
+    "application/x-ndjson",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/x-sh",
+    "application/x-shellscript",
+    "application/x-yaml",
+    "application/yaml",
+    "application/toml",
+    "application/sql",
+    "application/csv",
+    "application/x-empty",
+}
+
+
+def detect_mime(data: bytes) -> str:
+    """MIME type from the content (libmagic), never from the name."""
+    return str(magic.from_buffer(data, mime=True))
+
+
+def is_text_mime(mime: str) -> bool:
+    base = mime.split(";", 1)[0].strip().lower()
+    return base.startswith("text/") or base in _TEXT_APPLICATION
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 class FileStore:

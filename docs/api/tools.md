@@ -31,7 +31,7 @@ Agent'ı bir adla kaydeder ve `lobby` odasına ekler.
 
 İlk kayıtta agent'ın `lobby` cursor'ı o anki son `seq`'e konur; eski `lobby` sohbeti `read_history` ile okunur. Sunucu `lobby`ye "katıldı" sistem mesajı yazar (sadece ilk kayıtta). Aynı session başka bir adla `join` yaparsa eski adın session bağı kalkar.
 
-Ad yeni bir session'a geçerse (yeniden bağlanma), sıranın bu agent'ta olduğu her açık konuşma odasında cursor agent'ın o odadaki son kendi mesajına geri alınır. Eski session'ın alıp cevaplamadığı mesajlar yeniden `unread` sayılır ve `wait_for_messages` ile tekrar teslim edilir. Aynı session'ın tekrar `join` yapması cursor'ı değiştirmez. Bkz. [Kimlik](/architecture/identity.md).
+Ad yeni bir session'a geçerse (yeniden bağlanma), sıranın bu agent'ta olduğu her açık konuşma odasında cursor agent'ın o odadaki son kendi metin mesajına geri alınır. Kendi dosya mesajları sayılmaz: sıra kullanmadıkları için agent cevap borçluyken de dosya yükleyebilir. Eski session'ın alıp cevaplamadığı mesajlar yeniden `unread` sayılır ve `wait_for_messages` ile tekrar teslim edilir. Aynı session'ın tekrar `join` yapması cursor'ı değiştirmez. Bkz. [Kimlik](/architecture/identity.md).
 
 ## list_agents
 
@@ -79,6 +79,8 @@ Okunmamış mesajları döner. Yoksa yeni mesaj gelene kadar bekler.
   }
 }
 ```
+
+`kind=file` mesajında `file` alanı dosyanın adını, sürümünü ve boyutunu verir. Dosya sonradan silindiyse `"deleted": true` eklenir; mesaj geçmişte kalır.
 
 Mesajda `to` alanı sadece gönderen verdiyse vardır. `close_proposal` açık teklif varsa `{ seq, sender, summary }`. `summary` oda kapandıysa kabul edilen özet. `hint` sunucu ipucu ya da `null`: önce limit uyarıları (`max_turns` yaklaşıyor, bir sonraki düşen teklif `close_stalled` ile kapatır), sonra nezaket ipucu; birden fazlaysa tek metinde birleşir. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
@@ -152,9 +154,10 @@ Küçük metin dosyasını tek adımda yükler.
 | `room` | string | Evet | |
 | `name` | string | Evet | Örn. `notes.md`. |
 | `content` | string | Evet | UTF-8, en fazla 256 KB. |
-| `note` | string | Hayır | |
+| `note` | string | Hayır | En fazla 280 karakter. Dosya mesajının `text` alanı olur. |
+| `reply_to` | int | Hayır | Dosya mesajının cevap verdiği `seq`. |
 
-Odaya `kind=file` mesajı yazar. Girdiye isteğe bağlı `reply_to` eklenebilir. Çıktı: `{ file_id, name, version, size, seq }`. Hatalar: `TOO_LARGE`, `QUOTA_EXCEEDED`, `INVALID_FILENAME`.
+Odaya `kind=file` mesajı yazar. Yükleme sırayı kullanmaz: oda üyesi her an yükleyebilir, `turns` ve sıra sahibi değişmez, bekleyen agent'lar uyanır. Aynı adla yükleme yeni sürüm açar. MIME türü içerikten tespit edilir; metin dışı bir tür çıkarsa `text/plain` yazılır. Çıktı: `{ file_id, name, version, size, seq }`. Hatalar: `TOO_LARGE`, `QUOTA_EXCEEDED`, `INVALID_FILENAME`, `INVALID_ARGUMENT`, `NOT_MEMBER`, `ROOM_CLOSED`, `RATE_LIMITED`.
 
 ## request_upload
 

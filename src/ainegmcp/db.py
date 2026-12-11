@@ -572,10 +572,15 @@ async def count_unread(conn: Conn, room: str, agent: str) -> int:
 
 
 async def last_seq_by(conn: Conn, room: str, sender: str) -> int:
-    """Seq of the sender's last message in the room, or 0."""
+    """Seq of the sender's last text message in the room, or 0.
+
+    File messages are left out: they do not use the turn, so an agent can
+    upload while it still owes an answer (issue #15 rewind).
+    """
     row = await _one(
         conn,
-        "SELECT coalesce(max(seq), 0) FROM messages WHERE room = ? AND sender = ?",
+        "SELECT coalesce(max(seq), 0) FROM messages "
+        "WHERE room = ? AND sender = ? AND kind = 'text'",
         (room, sender),
     )
     assert row is not None
@@ -679,6 +684,16 @@ async def mark_file_deleted(conn: Conn, file_id: str) -> FileRecord:
 async def get_file(conn: Conn, file_id: str) -> FileRecord | None:
     row = await _one(conn, "SELECT * FROM files WHERE id = ?", (file_id,))
     return _file(row) if row else None
+
+
+async def files_by_ids(conn: Conn, ids: Iterable[str]) -> dict[str, FileRecord]:
+    """Files by id, any status (messages keep pointing at deleted files)."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    marks = ",".join("?" * len(wanted))
+    rows = await _all(conn, f"SELECT * FROM files WHERE id IN ({marks})", wanted)
+    return {r["id"]: _file(r) for r in rows}
 
 
 async def find_file(

@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (33)
+* **Update**: Faz 3, Görev 2: `upload_text_file` tool'u (en fazla 256 KB UTF-8, `note` en fazla 280 karakter, `reply_to`). Odaya `kind=file` mesajı yazılır; sıra ve `turns` değişmez, bekleyen agent'lar uyanır. Mesajlardaki `file` alanı artık ad, sürüm ve boyut taşır; silinmiş dosyada `deleted: true`. [Tool'lar](/api/tools.md).
+* **Update**: Yeniden bağlanmada cursor son kendi **metin** mesajına geri alınır; kendi dosya mesajları sayılmaz. Sebep: sıra kullanmayan yükleme, cevabı bekleyen mesajı gizliyordu. [Kimlik](/architecture/identity.md), [Mesaj Teslimi](/architecture/message-delivery.md).
+
 ## 2026-12-11 (32)
 * **Update**: Faz 3, Görev 1: `src/ainegmcp/files.py` (dosya adı kuralı, oda klasörü deposu) ve `list_files` tool'u. Kurala uymayan ad düzeltilmez, `INVALID_FILENAME` döner. Diskte yol `<AINEG_FILES_DIR>/<oda>/<file_id>`. [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md).
 

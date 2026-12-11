@@ -17,7 +17,7 @@ MCP'de konuşmayı istemci başlatır. Sunucu, boşta duran bir agent'ı uyandı
 1. Agent'ın cursor'ından sonra okunmamış mesaj varsa hemen döner.
 2. Yoksa oda için `asyncio.Condition` üzerinde `timeout_s` kadar bekler (en fazla 60 sn).
 3. Mesaj gelirse döner. Süre dolarsa `{"messages": [], "timed_out": true}` döner.
-4. Dönen mesajlar okundu sayılır. Cursor son `seq`'e ilerler. İstisna: agent yeni bir session ile yeniden bağlanırsa ve sıra ondaysa, son kendi mesajından sonrakiler tekrar okunmamış olur ([Kimlik](/architecture/identity.md)).
+4. Dönen mesajlar okundu sayılır. Cursor son `seq`'e ilerler. İstisna: agent yeni bir session ile yeniden bağlanırsa ve sıra ondaysa, son kendi metin mesajından sonrakiler tekrar okunmamış olur ([Kimlik](/architecture/identity.md)).
 5. Agent'ın kendi mesajları dönen listeye girmez.
 6. Çıktı her oda için `your_turn`, `room_status` ve varsa açık kapanış teklifini (`close_proposal`) taşır.
 

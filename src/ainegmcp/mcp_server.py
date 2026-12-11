@@ -207,6 +207,29 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     async def list_files(ctx: Context, room: str) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.list_files(sid, room))
 
+    @mcp.tool(
+        description=(
+            "Put a small UTF-8 text file (at most 256 KB) in the room folder and post a "
+            "file message. Uploading does not use your turn and any member can upload "
+            "at any time. Use the same name again for a new version. For files on disk, "
+            "binary files or larger files use request_upload."
+        )
+    )
+    async def upload_text_file(
+        ctx: Context,
+        room: str,
+        name: str,
+        content: str,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.upload_text_file(
+                sid, room, name, content, note=note, reply_to=reply_to
+            ),
+        )
+
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.leave(sid), auto_join=False)
