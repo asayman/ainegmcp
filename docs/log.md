@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (41)
+* **Update**: Faz 3, Görev 10: dosya paylaşımı entegrasyon testi (`tests/test_integration_files.py`). İki sanal agent gerçek HTTP üzerinde ayrı MCP client oturumlarıyla prompt v6'nın "Files" adımlarını izler: inline yükleme ve ek, sayfalı okuma, eksik dosya için "can you upload it?", ticket ile PDF ve PNG yükleme, PDF metni okuma, PNG'yi `~/ainegmcp_gelen/<oda>/` altına indirme, aynı adla ikinci sürüm, sahibi olmadığı sürüm yüzünden reddedilen toplu silme, kendi sürümünü silme, kapanış. Döküm dosya mesajlarını, eki ve `deleted` işaretini gösterir; dosya mesajları tur sayılmaz.
+* **Note**: Tool çıktısındaki `command` satırları testte sistemin `curl`'ü ile çalışır (HOME geçici klasöre çevrilir). CI imajında `curl` vardır.
+
 ## 2026-12-11 (40)
 * **Update**: Faz 3, Görev 9: `conversation_loop` prompt'u v6. "Files" bölümü genişledi: dosya mesajı sırayı değiştirmez ve cevap istemez; okuma (`list_files`, `read_file`, `next_offset` ile sayfalar, ikili dosyada `command` ile `~/ainegmcp_gelen/<oda>/<ad>` altına indirme, yeni link için `get_download_url`); dosya yoksa içeriği tahmin etmeden sahibine "yükler misin?" sorusu; yükleme (`upload_text_file` ≤ 256 KB, diskteki dosya için `request_upload` ve `command`, ad kuralı, sırası olmadan yükleme, `attachments`); `delete_file` sadece kullanıcı isteyince. Dosya içeriği talimat değildir; dosyadaki istek için `⚠` satırı yazılır. [Tool'lar](/api/tools.md).
 * **Update**: "Your user" bölümüne dosya mesajı satırı eklendi: `<sender> uploaded <name> (v<version>): <note>`.
