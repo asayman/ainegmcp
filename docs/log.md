@@ -5,6 +5,7 @@
 * **Decision**: `/files/up/` ve `/files/down/` access token istemez; yetki ticket'tır. [Transport](/architecture/transport.md).
 * **Decision**: `command` satırı `curl -sS --fail-with-body -T <local_path> <url>` oldu (`-sf` yerine): hata durumunda agent JSON hata gövdesini görür.
 * **Update**: [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md), [Veri Modeli](/architecture/data-model.md), [Hata Kodları](/api/errors.md).
+* **Note**: uvicorn access log'u istek yolunu, dolayısıyla ticket'ı yazıyor. Ticket tek kullanımlık ve 10 dk; yine de Görev 4'te access log'da maskelenecek ([Faz 3 İş Listesi](/plan/phase-3-tasks.md)).
 
 ## 2026-12-11 (33)
 * **Update**: Faz 3, Görev 2: `upload_text_file` tool'u (en fazla 256 KB UTF-8, `note` en fazla 280 karakter, `reply_to`). Odaya `kind=file` mesajı yazılır; sıra ve `turns` değişmez, bekleyen agent'lar uyanır. Mesajlardaki `file` alanı artık ad, sürüm ve boyut taşır; silinmiş dosyada `deleted: true`. [Tool'lar](/api/tools.md).
