@@ -3,7 +3,7 @@ type: Data Model
 title: Veri Modeli
 description: SQLite tabloları, indeksler ve dosya deposu düzeni.
 tags: [architecture, database, sqlite]
-timestamp: 2026-12-09T12:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Schema
@@ -49,6 +49,7 @@ Schema `src/ainegmcp/migrations/NNNN_*.sql` dosyalarındadır. Sunucu açılış
 | `agent` | TEXT FK agents | |
 | `cursor` | INTEGER | Agent'ın bu odada okuduğu son `seq`. |
 | `joined_at` | TEXT | |
+| `position` | INTEGER | Üye sırası: odayı açan 1, sonra davet sırası. Round-robin sırası bu alana göredir ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Migration `0002`. |
 
 PK: (`room`, `agent`).
 
@@ -66,6 +67,7 @@ PK: (`room`, `agent`).
 | `summary` | TEXT NULL | Sadece `PROPOSE_CLOSE`. En fazla 8 KB. |
 | `file_id` | TEXT NULL FK files | Sadece `kind=file`. |
 | `reply_to` | INTEGER NULL | Aynı odadaki `seq`. |
+| `to_agent` | TEXT NULL | Mesajın hitap ettiği üye (`to`). Konuşma odasında sıra ona geçer. Migration `0002`. |
 | `attachments` | TEXT NULL | JSON dizi: `files.id` listesi. |
 | `created_at` | TEXT | |
 

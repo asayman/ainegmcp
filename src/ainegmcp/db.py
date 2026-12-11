@@ -74,6 +74,7 @@ class Member:
     agent: str
     cursor: int
     joined_at: str
+    position: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +91,7 @@ class Message:
     reply_to: int | None
     attachments: list[str] | None
     created_at: str
+    to_agent: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,11 +401,15 @@ async def list_rooms_for_agent(conn: Conn, agent: str) -> list[Room]:
 
 
 async def add_member(conn: Conn, room: str, agent: str, *, cursor: int = 0) -> Member:
-    """Add the agent to the room. An existing membership is returned unchanged."""
+    """Add the agent to the room, last in member order (ADR-011).
+
+    An existing membership is returned unchanged.
+    """
     await conn.execute(
-        "INSERT INTO members (room, agent, cursor, joined_at) VALUES (?, ?, ?, ?) "
+        "INSERT INTO members (room, agent, cursor, joined_at, position) "
+        "SELECT ?, ?, ?, ?, coalesce(max(position), 0) + 1 FROM members WHERE room = ? "
         "ON CONFLICT (room, agent) DO NOTHING",
-        (room, agent, cursor, utcnow()),
+        (room, agent, cursor, utcnow(), room),
     )
     member = await get_member(conn, room, agent)
     assert member is not None
@@ -416,7 +422,7 @@ async def get_member(conn: Conn, room: str, agent: str) -> Member | None:
 
 
 async def list_members(conn: Conn, room: str) -> list[Member]:
-    rows = await _all(conn, "SELECT * FROM members WHERE room = ? ORDER BY joined_at, agent", (room,))
+    rows = await _all(conn, "SELECT * FROM members WHERE room = ? ORDER BY position, agent", (room,))
     return [_member(r) for r in rows]
 
 
@@ -463,6 +469,7 @@ async def append_message(
     file_id: str | None = None,
     reply_to: int | None = None,
     attachments: list[str] | None = None,
+    to_agent: str | None = None,
 ) -> Message:
     """Insert a message with the next `seq` of the room.
 
@@ -473,8 +480,8 @@ async def append_message(
         conn,
         """
         INSERT INTO messages (room, seq, sender, kind, text, intent, summary,
-                              file_id, reply_to, attachments, created_at)
-        SELECT ?, coalesce(max(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                              file_id, reply_to, attachments, created_at, to_agent)
+        SELECT ?, coalesce(max(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         FROM messages WHERE room = ?
         RETURNING *
         """,
@@ -489,6 +496,7 @@ async def append_message(
             reply_to,
             json.dumps(attachments) if attachments is not None else None,
             utcnow(),
+            to_agent,
             room,
         ),
     )
