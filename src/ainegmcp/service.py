@@ -75,6 +75,7 @@ NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
 SWEEP_INTERVAL_S = 5.0
+CLEANUP_INTERVAL_S = 3600.0  # the file cleanup job runs this often inside the sweeper
 
 
 def invite_channel(agent: str) -> str:
@@ -96,6 +97,7 @@ class Limits:
     total_quota_bytes: int = 20 * 1024**3
     disk_max_used: float = 0.80  # share of the disk that may be in use after an upload
     upload_per_min: int = 10
+    file_ttl_days: int = 0  # 0: files are never deleted by the cleanup job (OQ-006)
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -110,6 +112,7 @@ class Limits:
             total_quota_bytes=settings.total_quota_gb * 1024**3,
             disk_max_used=settings.disk_max_used_percent / 100,
             upload_per_min=settings.upload_per_min,
+            file_ttl_days=settings.file_ttl_days,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -249,6 +252,8 @@ class Service:
         self._rate = RateLimiter(self.limits.rate_per_min, clock)
         self._uploads = RateLimiter(self.limits.upload_per_min, clock)
         self._disk_usage = disk_usage
+        self._clock = clock
+        self._last_cleanup: float | None = None
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
@@ -348,13 +353,52 @@ class Service:
             await self.hub.notify(name)
         return changed
 
+    async def cleanup(self) -> dict[str, int]:
+        """The file cleanup job (file-sharing.md, Saklama).
+
+        Always: drop expired and used tickets (hashes only, no user data).
+        With `file_ttl_days` > 0: ready files older than that are soft
+        deleted (bytes removed, messages keep the name), and pending files
+        older than that, whose upload never came, are removed. With 0 no
+        file is touched. Returns the counts.
+        """
+        ttl = self.limits.file_ttl_days
+        expired: list[db.FileRecord] = []
+        pending = 0
+        async with self.db.transaction() as c:
+            if ttl > 0:
+                cutoff = db.stamp(datetime.now(UTC) - timedelta(days=ttl))
+                for f in await db.files_created_before(c, cutoff):
+                    if f.status == "pending":
+                        pending += await db.discard_pending_file(c, f.id)
+                    else:
+                        await db.mark_file_deleted(c, f.id)
+                        expired.append(f)
+            tickets = await db.delete_expired_tickets(c)
+        if expired:
+            store = self._store()
+            for f in expired:  # after commit, like delete_file
+                await asyncio.to_thread(store.delete, f.room, f.id)
+            log.info("cleanup: %d files older than %d days deleted", len(expired), ttl)
+        return {"files": len(expired), "pending": pending, "tickets": tickets}
+
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
-        """Call `sweep()` forever. The app starts it as a task and cancels it on exit."""
+        """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).
+
+        The app starts it as a task and cancels it on exit.
+        """
         while True:
             try:
                 await self.sweep()
             except Exception:  # keep sweeping; one bad round must not stop timeouts
                 log.exception("sweep failed")
+            now = self._clock()
+            if self._last_cleanup is None or now - self._last_cleanup >= CLEANUP_INTERVAL_S:
+                self._last_cleanup = now
+                try:
+                    await self.cleanup()
+                except Exception:
+                    log.exception("file cleanup failed")
             await asyncio.sleep(interval_s)
 
     @staticmethod

@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-11 (38)
+* **Update**: Faz 3, Görev 7: temizlik işi. Sunucu açılınca ve saatte bir çalışır. `AINEG_FILE_TTL_DAYS` > 0 ise o kadar günden eski `ready` sürümler soft delete edilir (byte'lar silinir, mesajlar adı `deleted` gösterir) ve aynı yaştaki `pending` kayıtlar silinir. `0` (varsayılan) iken hiçbir dosyaya dokunulmaz. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
+* **Decision**: Süresi geçmiş ve kullanılmış ticket kayıtları ayar ne olursa olsun silinir: sadece hash'tir, dosya değildir.
+* **Note**: Süre dolan dosya için odaya sistem mesajı yazılmaz. [OQ-006](/open-questions/saklama-suresi.md) kararında tekrar bakılabilir.
+
 ## 2026-12-11 (37)
 * **Update**: Faz 3, Görev 6: kota ve yükleme hızı. Oda klasörü 1 GB, toplam 20 GB, disk %80; aşılırsa `QUOTA_EXCEEDED` ve `scope` (`room`, `total`, `disk`). Ticket yüklemesinde kota gövde gelince yeniden kontrol edilir (HTTP 507). Agent başına dakikada 10 yükleme (`RATE_LIMITED`). [Dosya Paylaşımı](/architecture/file-sharing.md), [Hata Kodları](/api/errors.md).
 * **Update**: Yeni ayarlar `AINEG_DISK_MAX_USED_PERCENT` (80) ve `AINEG_UPLOAD_PER_MIN` (10). [Deploy](/infra/deployment.md).

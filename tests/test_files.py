@@ -1,11 +1,13 @@
 """Phase 3, task 1: file name rule, room folders on disk, list_files."""
 
 import asyncio
+import contextlib
 import hashlib
 import struct
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -967,3 +969,119 @@ async def test_http_upload_quota_status(tmp_path: Path) -> None:
         assert await _err(a, "request_upload", room="konu", name="c.bin", size=big) == (
             "QUOTA_EXCEEDED"
         )
+
+
+# --- task 7: cleanup job -------------------------------------------------------
+
+
+async def _age(s: Service, file_id: str, days: int) -> None:
+    then = db.stamp(datetime.now(UTC) - timedelta(days=days))
+    async with s.db.transaction() as c:
+        await c.execute("UPDATE files SET created_at = ? WHERE id = ?", (then, file_id))
+
+
+async def _ttl_service(tmp_path: Path, ttl: int) -> Service:
+    d = await Database.open(tmp_path / "test.db")
+    s = Service(
+        d, Hub(), Limits(rate_per_min=100, file_ttl_days=ttl),
+        files=FileStore(tmp_path / "files"),
+    )
+    await s.start()
+    await s.join("s-a", "alpha")
+    await s.join("s-b", "beta")
+    await s.create_room("s-a", "konu", members=["beta"], topic="t")
+    return s
+
+
+async def test_cleanup_off_deletes_no_file(tmp_path: Path) -> None:
+    s = await _ttl_service(tmp_path, 0)
+    try:
+        old = await s.upload_text_file("s-a", "konu", "old.txt", "old")
+        pend = await s.request_upload("s-a", "konu", "p.bin", 3)
+        await _age(s, str(old["file_id"]), 400)
+        await _age(s, str(pend["file_id"]), 400)
+        out = await s.cleanup()
+        assert (out["files"], out["pending"]) == (0, 0)
+        assert [f["name"] for f in await s.list_files("s-a", "konu")] == ["old.txt"]
+        assert (await s.read_file("s-b", "konu", "old.txt"))["content"] == "old"
+        async with s.db.read() as c:
+            assert (await db.get_file(c, str(pend["file_id"]))) is not None
+    finally:
+        await s.db.close()
+
+
+async def test_cleanup_drops_old_files(tmp_path: Path) -> None:
+    s = await _ttl_service(tmp_path, 7)
+    try:
+        old = await s.upload_text_file("s-a", "konu", "plan.md", "v1")
+        new = await s.upload_text_file("s-a", "konu", "plan.md", "v2")
+        pdf = make_pdf("old pdf")
+        req = await s.request_upload("s-a", "konu", "spec.pdf", len(pdf))
+        spec = await s.receive_upload(_token(req), _body(pdf), len(pdf))
+        stale = await s.request_upload("s-a", "konu", "never.bin", 5)  # body never came
+        for f, days in ((old, 8), (spec, 30), (stale, 8), (new, 6)):
+            await _age(s, str(f["file_id"]), days)
+
+        out = await s.cleanup()
+        assert out == {"files": 2, "pending": 1, "tickets": 1}  # spec's used ticket
+        files = await s.list_files("s-b", "konu")
+        assert [(f["name"], f["version"], f["versions"]) for f in files] == [("plan.md", 2, 1)]
+        folder = tmp_path / "files" / "konu"
+        assert sorted(p.name for p in folder.iterdir()) == [new["file_id"]]  # no PDF text
+        with pytest.raises(ServiceError) as exc:
+            await s.read_file("s-b", "konu", "spec.pdf")
+        assert exc.value.code == "FILE_NOT_FOUND"
+        # Old messages keep the name, marked deleted; the stale ticket is gone.
+        history = (await s.read_history("s-b", "konu"))["messages"]
+        assert history[1]["file"] == {"name": "plan.md", "version": 1, "size": 2, "deleted": True}
+        with pytest.raises(ServiceError) as exc:
+            await s.receive_upload(_token(stale), _body(b"12345"), 5)
+        assert exc.value.code == "TICKET_INVALID"
+        assert await s.cleanup() == {"files": 0, "pending": 0, "tickets": 0}
+    finally:
+        await s.db.close()
+
+
+async def test_cleanup_drops_expired_tickets_even_when_off(tmp_path: Path) -> None:
+    s = await _ttl_service(tmp_path, 0)
+    try:
+        await s.upload_text_file("s-a", "konu", "a.txt", "hi")
+        await s.get_download_url("s-a", "konu", "a.txt")  # live: stays
+        await s.get_download_url("s-a", "konu", "a.txt")
+        async with s.db.transaction() as c:
+            await c.execute(
+                "UPDATE transfer_tickets SET expires_at = '2000-01-01T00:00:00.000Z' "
+                "WHERE rowid = (SELECT max(rowid) FROM transfer_tickets)"
+            )
+        assert (await s.cleanup())["tickets"] == 1
+        async with s.db.read() as c:
+            rows = list(await c.execute_fetchall("SELECT count(*) FROM transfer_tickets"))
+        assert rows[0][0] == 1
+    finally:
+        await s.db.close()
+
+
+async def test_sweeper_runs_cleanup_hourly(tmp_path: Path) -> None:
+    now = [0.0]
+    d = await Database.open(tmp_path / "test.db")
+    s = Service(d, Hub(), Limits(), files=FileStore(tmp_path / "files"), clock=lambda: now[0])
+    await s.start()
+    calls: list[float] = []
+
+    async def fake_cleanup() -> dict[str, int]:
+        calls.append(now[0])
+        return {}
+
+    s.cleanup = fake_cleanup  # type: ignore[method-assign]
+    task = asyncio.create_task(s.run_sweeper(interval_s=0.01))
+    try:
+        await asyncio.sleep(0.05)
+        assert calls == [0.0]  # at start, then not again within the hour
+        now[0] = 3600.0
+        await asyncio.sleep(0.05)
+        assert calls == [0.0, 3600.0]
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        await d.close()

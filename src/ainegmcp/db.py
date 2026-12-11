@@ -684,6 +684,17 @@ async def discard_pending_file(conn: Conn, file_id: str) -> bool:
     return cur.rowcount > 0
 
 
+async def files_created_before(conn: Conn, before: str) -> list[FileRecord]:
+    """Ready and pending files older than `before` (the cleanup job's input)."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM files WHERE status IN ('ready', 'pending') AND created_at < ? "
+        "ORDER BY created_at",
+        (before,),
+    )
+    return [_file(r) for r in rows]
+
+
 async def mark_file_deleted(conn: Conn, file_id: str) -> FileRecord:
     """Soft delete: messages keep their file_id, the bytes are removed by the caller."""
     row = await _one(

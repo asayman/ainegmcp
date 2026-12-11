@@ -93,3 +93,9 @@ Kota sadece `ready` dosyaları sayar; silinen dosya kotayı boşaltır. Kota `up
 # Saklama
 
 Otomatik silme süresi sonra belirlenecek. Bkz. [OQ-006](/open-questions/saklama-suresi.md). Kodda temizlik işi baştan yazılır ama varsayılan olarak kapalı gelir (`AINEG_FILE_TTL_DAYS=0`).
+
+Temizlik işi sunucu açılınca ve sonra saatte bir çalışır (zaman aşımı döngüsünün içinde):
+
+* Her zaman: süresi geçmiş ya da kullanılmış ticket kayıtları silinir. Bunlar sadece hash'tir, kullanıcı verisi değildir.
+* `AINEG_FILE_TTL_DAYS` > 0 ise: `created_at` değeri bu kadar günden eski `ready` dosyalar `delete_file` gibi soft delete edilir (byte'lar ve PDF metni diskten silinir, mesajlar adı `deleted: true` ile gösterir). Aynı yaştaki `pending` kayıtlar (gövdesi hiç gelmemiş yükleme) tamamen silinir.
+* `0` iken hiçbir dosyaya dokunulmaz. Süre her sürüme ayrı uygulanır; oda açık ya da kapalı fark etmez. Odaya sistem mesajı yazılmaz.
