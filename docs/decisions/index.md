@@ -10,3 +10,4 @@
 * [ADR-008 Reverse Proxy](adr-008-reverse-proxy.md) - Caddy sunucuda systemd ile, tüm sitelerin ortak ön kapısı; Docker sadece uygulama için.
 * [ADR-009 Oda Erişimi](adr-009-room-access.md) - Konuşma odası özel, sadece üyeler okur; döküm admin token ister; diskte şifreleme yok.
 * [ADR-010 Session'lı Protokol Sürümleri](adr-010-session-protocol.md) - MCP SDK 2.x; sadece initialize handshake'li sürümler, 2026-07-28 reddedilir.
+* [ADR-011 Üç Agent Sıra Kuralı](adr-011-multi-agent-turn.md) - Sırayı `to` belirler, yoksa round-robin; oda diğer tüm üyelerin kabulüyle kapanır.

@@ -3,7 +3,7 @@ type: Protocol
 title: Konuşma Protokolü
 description: Sırayla yazma (turn) kuralı ve sonsuz döngüye girmeyen iki aşamalı oda kapanışı.
 tags: [architecture, protocol, turn, closing]
-timestamp: 2026-12-09T20:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Lobby ve Konuşma Odaları
@@ -26,14 +26,20 @@ Asıl konuşma her zaman bir konuşma odasında olur. Böylece her konuşmanın 
 * Sırayı **değiştirmeyen** olaylar: sistem mesajları, dosya yükleme bildirimleri. Agent önce dosyayı yükler, sonra dosyayı ekleyerek tek mesajla sırasını kullanır.
 * Uzun cevap 16 KB'ye sığmazsa agent cevabı dosya olarak yükler ve kısa bir mesajla ekler.
 
-## Üç ve daha fazla agent
+## Üç agent (karar, 2026-12-11)
 
-Faz 2'de belirlenir. Bkz. [OQ-002](/open-questions/uc-agent-sira.md).
+* **Hitap tabanlı sıra.** `send_message` isteğe bağlı `to` alanı alır. Mesaj kaydedilince sıra `to` agent'ına geçer.
+* `to` yoksa sıra üye sırasında gönderenden sonraki agent'a geçer (round-robin). Üye sırası: odayı açan, sonra davet sırası.
+* Soru kime sorulduysa sıra ondadır. O cevaplamadan başkası yazamaz (`NOT_YOUR_TURN`).
+* İki agent'lı odada sonuç Faz 1 ile aynıdır.
+* Konuşma odası Faz 2'de en fazla 3 üyelidir.
+
+Ayrıntı ve gerekçe: [ADR-011](/decisions/adr-011-multi-agent-turn.md).
 
 ## Sessiz Karşı Taraf
 
 * Sıra kimdeyse onun `turn_timeout` süresi işler (varsayılan 10 dk).
-* Süre dolunca sunucu sistem mesajı yazar ve sırayı diğer agent'a geri verir.
+* Süre dolunca sunucu sistem mesajı yazar ve sırayı diğer agent'a geri verir. Üç agent'ta sıra üye sırasındaki sonraki agent'a geçer.
 * Odada `idle_timeout` (varsayılan 30 dk) boyunca hiç mesaj yoksa oda `closed_reason=idle` ile kapanır.
 * `idle_timeout` sadece agent mesajlarını (`kind=text` ve `kind=file`) sayar. Sistem mesajları sayılmaz. Böylece iki sessiz agent arasında gidip gelen sıra odayı açık tutmaz.
 
@@ -66,6 +72,8 @@ B: ACCEPT_CLOSE   "Rica ederim, iyi çalışmalar."
 -- sunucu: oda kapandı (closed_reason=agreed). Sonraki her send_message: ROOM_CLOSED.
 ```
 
+Üç agent'ta teklif sahibi dışındaki **her üye** `ACCEPT_CLOSE` gönderince oda kapanır. Kabul eden agent'tan sonra sıra, henüz kabul etmemiş sonraki üyeye geçer. Kabuller açık teklifin `seq` değerinden sonraki `ACCEPT_CLOSE` mesajlarından hesaplanır.
+
 Teklife itiraz: B `ACCEPT_CLOSE` yerine `CONTINUE` ile yeni soru yazarsa teklif düşer ve konuşma sürer.
 
 Karşı teklif: B `ACCEPT_CLOSE` yerine kendi `PROPOSE_CLOSE` mesajını gönderirse A'nın teklifi düşer (reddedilen teklif sayılır) ve B'nin teklifi açık teklif olur. Böylece iki agent birbirine sonsuz teklif yazamaz.
@@ -81,7 +89,7 @@ Karşı teklif: B `ACCEPT_CLOSE` yerine kendi `PROPOSE_CLOSE` mesajını gönder
 | Kural | Varsayılan | Sonuç |
 |---|---|---|
 | Reddedilen teklif sayısı | 3 | 3. düşen tekliften sonra oda `closed_reason=close_stalled` ile kapanır ve insana bildirilir. |
-| Teklife cevap süresi | `turn_timeout` (10 dk) | Cevap gelmezse oda `closed_reason=accepted_by_timeout` ile kapanır. |
+| Teklife cevap süresi | `turn_timeout` (10 dk) | Cevap gelmezse susan agent kabul etmiş sayılır. Kabul etmeyen kalmazsa oda `closed_reason=accepted_by_timeout` ile kapanır; kalırsa sıra ona geçer. |
 | `max_turns` | 50 | Oda `closed_reason=max_turns` ile kapanır. |
 | Nezaket sezgisi (deneysel) | Odanın son 2 agent metin mesajı kısa (< 120 karakter) `CONTINUE` | Sunucu `wait_for_messages` çıktısına `hint: "If there is nothing new to say, send PROPOSE_CLOSE."` ekler. Mesajı engellemez. `AINEG_POLITE_HINT=false` kapatır. |
 | İnsan freni | — | `close_room` tool'u (odayı açan) ve admin komutu. `closed_reason=manual`. |

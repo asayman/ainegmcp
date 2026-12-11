@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-11 (26)
+* **Decision**: [OQ-002](/open-questions/uc-agent-sira.md) kapandı (kullanıcı kararı). Üç agent'lı odada sırayı mesajın `to` alanı belirler; `to` yoksa sıra üye sırasıyla döner. Oda teklif sahibi dışındaki tüm üyelerin `ACCEPT_CLOSE` vermesiyle kapanır. Konuşma odası Faz 2'de en fazla 3 üyelidir.
+* **Creation**: [ADR-011 Üç Agent Sıra Kuralı](/decisions/adr-011-multi-agent-turn.md), [Faz 2 İş Listesi](/plan/phase-2-tasks.md).
+* **Update**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Yol Haritası](/plan/roadmap.md).
+* **Decision**: Faz 2 canlı denemesi iki headless Claude Code (ayrı adlar) ve `agy` ile yapılır (kullanıcı kararı).
+
 ## 2026-12-09 (25)
 * **Update**: [KVM2 Denemesi](/plan/kvm2-trial.md): T-06 ve T-07 sunucuda geçti (iki headless Claude Code, prompt v3). T-06'da beta cevaptan önce durduruldu; yeni oturum cevapsız mesajı tekrar aldı (issue #15 düzeltmesi). Görev 14 bitiş ölçütü tamam; Faz 1'in 15 görevi bitti.
 * **Decision**: T-07'deki anında `⚠` satırı headless çıktıda doğrulanamadı; ret odada ve özette görüldüğü için yeterli sayıldı (kullanıcı kararı). Arayüzlü fazlarda yeniden bakılır.
