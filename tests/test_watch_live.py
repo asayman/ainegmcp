@@ -10,6 +10,8 @@ from typing import Any
 import httpx2
 import pytest
 from conftest import ADMIN_TOKEN, serve
+
+ORIGIN = "http://localhost:8000"  # conftest public_url
 from mcp_helpers import client, ok
 
 from ainegmcp import watch
@@ -28,7 +30,9 @@ async def live(tmp_path: Path) -> AsyncIterator[tuple[str, Any]]:
 
 async def _session(base: str) -> str:
     async with httpx2.AsyncClient(base_url=base) as http:
-        r = await http.post("/watch/login", data={"token": ADMIN_TOKEN})
+        r = await http.post(
+            "/watch/login", data={"token": ADMIN_TOKEN}, headers={"Origin": ORIGIN}
+        )
     assert r.status_code == 303
     return r.cookies[COOKIE]
 
@@ -200,7 +204,9 @@ async def test_ping_and_logout_end(live: tuple[str, Any], monkeypatch: pytest.Mo
             await s.event("room")
             assert (await s.frame()) == {"comment": "ping"}
             async with httpx2.AsyncClient(base_url=url) as http:
-                await http.post("/watch/logout", headers={"Cookie": f"{COOKIE}={sid}"})
+                await http.post(
+                    "/watch/logout", headers={"Cookie": f"{COOKIE}={sid}", "Origin": ORIGIN}
+                )
             while (f := await s.frame()) != {"end": True}:
                 assert f == {"comment": "ping"}
         await _until(lambda: app.state.watch.streams == 0)

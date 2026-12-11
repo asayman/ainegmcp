@@ -72,6 +72,12 @@ MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
 HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX = 50, 100
 
+MIN_PASSWORD_CHARS = 12  # ADR-012
+MAX_PASSWORD_CHARS = 1024  # scrypt input stays small
+LINK_TTL_DAYS = 7  # invite and reset links
+# Checked when the username is unknown or disabled, so a failed login costs
+# the same scrypt time either way (no username probing by timing).
+_DUMMY_PASSWORD_HASH = accounts.hash_password(secrets.token_urlsafe(16))
 TOKEN_TOUCH_S = 60  # agent_tokens.last_used_at is written at most this often per token
 NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_seen
 ONLINE_S = 60  # list_agents reports `online` within this window
@@ -572,6 +578,106 @@ class Service:
             "unread": await db.count_unread(c, room.name, agent),
             "file_count": await db.count_file_names(c, room.name),
         }
+
+    # --- accounts (ADR-012) -------------------------------------------------
+
+    async def create_link(self, purpose: str, user_id: int | None = None) -> tuple[str, db.Invite]:
+        """A new invite (`register`) or reset (`reset`, needs `user_id`) link token.
+
+        Returns the plain token (shown once) and the stored row (hash only).
+        A reset link for an unknown or disabled user raises USER_NOT_FOUND.
+        """
+        token = accounts.new_link_token()
+        expires = db.stamp(datetime.now(UTC) + timedelta(days=LINK_TTL_DAYS))
+        async with self.db.transaction() as c:
+            if purpose == "reset":
+                user = await db.get_user(c, user_id) if user_id is not None else None
+                if user is None or user.disabled_at is not None:
+                    raise ServiceError("USER_NOT_FOUND", "No open account with this id.")
+            invite = await db.create_invite(
+                c, accounts.token_hash(token), purpose=purpose, expires_at=expires,
+                user_id=user_id if purpose == "reset" else None,
+            )
+        return token, invite
+
+    async def open_link(self, token: str) -> tuple[db.Invite, db.User | None] | None:
+        """The unused, unexpired link and, for a reset link, its open user. Does not use it."""
+        h = accounts.token_hash(token)
+        async with self.db.read() as c:
+            for purpose in ("register", "reset"):
+                invite = await db.get_open_invite(c, h, purpose)
+                if invite is None:
+                    continue
+                if purpose == "register":
+                    return invite, None
+                user = await db.get_user(c, invite.user_id)  # type: ignore[arg-type]
+                if user is None or user.disabled_at is not None:
+                    return None
+                return invite, user
+        return None
+
+    @staticmethod
+    def _check_password(password: str) -> None:
+        if len(password) < MIN_PASSWORD_CHARS:
+            raise ServiceError(
+                "PASSWORD_TOO_SHORT", f"The password needs at least {MIN_PASSWORD_CHARS} characters."
+            )
+        if len(password) > MAX_PASSWORD_CHARS:
+            raise ServiceError(
+                "INVALID_ARGUMENT", f"The password is longer than {MAX_PASSWORD_CHARS} characters."
+            )
+
+    async def register(self, token: str, username: str, password: str) -> db.User:
+        """Use a register link: create the user. The link is used only on success."""
+        if not NAME_RE.match(username):
+            raise ServiceError("INVALID_NAME", "Username must match ^[a-z][a-z0-9_-]{1,31}$.")
+        self._check_password(password)
+        password_hash = await asyncio.to_thread(accounts.hash_password, password)
+        async with self.db.transaction() as c:
+            if await db.use_invite(c, accounts.token_hash(token), "register") is None:
+                raise ServiceError("LINK_INVALID", "The link is unknown, used or expired.")
+            if await db.get_user_by_name(c, username) is not None:
+                raise ServiceError("USERNAME_TAKEN", f"{username!r} is taken.")
+            return await db.create_user(c, username, password_hash)
+
+    async def reset_password(self, token: str, password: str) -> db.User:
+        """Use a reset link: set the user's new password."""
+        self._check_password(password)
+        password_hash = await asyncio.to_thread(accounts.hash_password, password)
+        async with self.db.transaction() as c:
+            invite = await db.use_invite(c, accounts.token_hash(token), "reset")
+            user = await db.get_user(c, invite.user_id) if invite and invite.user_id else None
+            if user is None or user.disabled_at is not None:
+                raise ServiceError("LINK_INVALID", "The link is unknown, used or expired.")
+            await db.set_user_password(c, user.id, password_hash)
+        return user
+
+    async def authenticate(self, username: str, password: str) -> db.User | None:
+        """The open user with this username and password, or None."""
+        async with self.db.read() as c:
+            user = await db.get_user_by_name(c, username)
+        usable = user is not None and user.disabled_at is None
+        stored = user.password_hash if usable else _DUMMY_PASSWORD_HASH  # type: ignore[union-attr]
+        ok = await asyncio.to_thread(accounts.verify_password, password[:MAX_PASSWORD_CHARS], stored)
+        return user if ok and usable else None
+
+    async def get_user(self, user_id: int) -> db.User | None:
+        async with self.db.read() as c:
+            return await db.get_user(c, user_id)
+
+    async def disable_user(self, user_id: int) -> bool:
+        """Disable the user and revoke their agents' tokens. False if unknown."""
+        async with self.db.transaction() as c:
+            if await db.get_user(c, user_id) is None:
+                return False
+            await db.disable_user(c, user_id)
+        return True
+
+    async def user_rows(self) -> list[tuple[db.User, int]]:
+        """Every user with the number of agent names they own."""
+        async with self.db.read() as c:
+            users = await db.list_users(c)
+            return [(u, len(await db.list_owned_agents(c, u.id))) for u in users]
 
     # --- identity -----------------------------------------------------------
 

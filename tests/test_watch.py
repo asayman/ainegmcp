@@ -13,6 +13,7 @@ from ainegmcp import watch
 from ainegmcp.watch import COOKIE, CSP, LOGIN_FAILURES_PER_MIN, SESSION_TTL_S, Sessions
 
 EVIL = "<script>alert(1)</script>\"'"
+ORIGIN = "http://localhost:8000"  # conftest public_url
 
 
 async def _req(
@@ -20,6 +21,8 @@ async def _req(
 ) -> httpx2.Response:
     # Secure cookies are not sent over http by a cookie jar: pass the header by hand.
     headers = dict(kw.pop("headers", {}))
+    if method == "POST":
+        headers.setdefault("Origin", ORIGIN)  # ADR-012: every POST names our origin
     if sid is not None:
         headers["Cookie"] = f"{COOKIE}={sid}"
     async with httpx2.AsyncClient(base_url=base, follow_redirects=False) as http:

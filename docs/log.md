@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (56)
+* **Update**: Faz 4, Görev 12: kayıt ve giriş ([İzleme Sayfası](/api/watch.md), "Hesaplar"). Admin `/watch/admin` sayfasından davet ve sıfırlama linki üretir (bir kez gösterilir, 7 gün, tek kullanım, sadece hash saklanır) ve kullanıcıyı kapatır (oturumları biter, agent token'ları iptal). `/watch/join/<token>` kayıt ve yeni şifre formu; link token'ı access log'da maskelenir. Kullanıcı adı ve şifre ile giriş; hatalı deneme sınırı kullanıcı adı ve IP başına dakikada 10; bilinmeyen ad da scrypt süresi kadar bekletilir. Her POST `Origin` kontrolünden geçer.
+* **Note**: Kullanıcı oturumu şimdilik sadece kendi ana sayfasını görür; oda sayfaları Görev 14'e kadar admin'indir. Oturum sınırı 64'ten 256'ya çıktı.
+
 ## 2026-12-12 (55)
 * **Update**: Faz 4, Görev 11: MCP kimliği agent token'ından gelir ([ADR-012](/decisions/adr-012-accounts.md)). `BearerAuth` token'ın SHA-256'sını veritabanında arar ve adı isteğe koyar; bilinmeyen, iptal edilmiş, sahipsiz adın ya da kapatılmış kullanıcının token'ı 401. İlk tool çağrısı token'ın adıyla otomatik `join` yapar; `join(name)` ya da `X-Agent-Name` başka ad verirse yeni hata kodu `NAME_NOT_OWNED`. `NAME_IN_USE` ve 120 sn devralma sürer. Agent token admin yollarında 403, admin token `/mcp` üzerinde 401.
 * **Decision**: `AINEG_ACCESS_TOKEN` kalktı; tanımlıysa (boş bile olsa) süreç başlamaz. [Kimlik](/architecture/identity.md), [Hata Kodları](/api/errors.md), [Tool'lar](/api/tools.md), [Taşıma](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi. `scripts/remote_smoke.py` ve `scripts/local_trial.sh` hâlâ eski token'ı okur; Görev 15'te değişir.

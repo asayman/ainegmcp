@@ -31,11 +31,19 @@ JS_PATH = "/watch/static/watch.js"
 LOGIN_PATH = "/watch/login"
 LOGOUT_PATH = "/watch/logout"
 ROOMS_PATH = "/watch"
+ADMIN_PATH = "/watch/admin"
+INVITES_PATH = "/watch/admin/invites"
+JOIN_PREFIX = "/watch/join/"
 
 
 def room_path(room: str) -> str:
     """Room names match `^[a-z][a-z0-9_-]{1,31}$`, so they are URL-safe."""
     return f"/watch/rooms/{room}"
+
+
+def user_action_path(user_id: int, action: str) -> str:
+    """`action` is "reset" or "disable"."""
+    return f"/watch/admin/users/{user_id}/{action}"
 
 
 def events_path(room: str) -> str:
@@ -129,6 +137,25 @@ class RoomCounts:
         return self.open + self.closed
 
 
+@dataclass(frozen=True, slots=True)
+class UserRow:
+    id: int
+    username: str
+    created_at: str
+    disabled_at: str | None
+    agent_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class NewLink:
+    """A one-time link, shown once."""
+
+    url: str  # full absolute link
+    purpose: str  # "register" | "reset"
+    expires_at: str  # schema UTC text
+    username: str | None  # for "reset": whose password
+
+
 # --- Helpers -----------------------------------------------------------------
 
 _MONTHS = ("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
@@ -178,12 +205,31 @@ def _status(row: RoomRow) -> str:
     return '<span class="status-closed"><span class="dot"></span>Kapalı</span>'
 
 
-def _page(title: str, body: str, *, header: bool = True, main_class: str = "") -> str:
+def _page(
+    title: str,
+    body: str,
+    *,
+    header: bool = True,
+    main_class: str = "",
+    admin: bool = False,
+    current: str | None = None,
+) -> str:
     head = ""
     if header:
+        nav = ""
+        if admin:
+            def link(key: str, href: str, label: str) -> str:
+                mark = ' aria-current="page"' if current == key else ""
+                return f'<a href="{href}"{mark}>{label}</a>'
+
+            nav = (
+                '<nav class="top-nav" aria-label="Bölümler">'
+                f'{link("rooms", ROOMS_PATH, "Odalar")}'
+                f'{link("users", ADMIN_PATH, "Kullanıcılar")}</nav>'
+            )
         head = (
             '<header class="top">'
-            f'<a class="brand" href="{ROOMS_PATH}">ainegmcp izleme</a>'
+            f'<a class="brand" href="{ROOMS_PATH}">ainegmcp izleme</a>{nav}'
             f'<form method="post" action="{LOGOUT_PATH}">'
             '<button type="submit" class="quiet">Çıkış yap</button></form>'
             "</header>"
@@ -318,20 +364,144 @@ def _aside(page: RoomPage) -> str:
 # <meta charset>, viewport meta, <title>, the stylesheet link (CSS_PATH).
 
 
-def login_page(error: str | None = None) -> str:
-    """Admin token form: POST to LOGIN_PATH, field name `token`, type password,
-    autocomplete="current-password". `error` is our own text (not agent text)
-    but is still escaped."""
+def login_page(
+    error: str | None = None, *, username: str = "", admin_error: str | None = None
+) -> str:
+    """User login (fields `username`, `password`) and, in a `<details>`, the
+    admin token form (field `token`); both POST to LOGIN_PATH. `error` and
+    `admin_error` are our own text but are still escaped."""
     err = f'<p class="error" role="alert">{esc(error)}</p>' if error else ""
+    aerr = f'<p class="error" role="alert">{esc(admin_error)}</p>' if admin_error else ""
+    opened = " open" if admin_error else ""
     body = (
-        '<h1>ainegmcp izleme</h1>'
-        f'<form method="post" action="{LOGIN_PATH}" class="login-form">{err}'
+        "<h1>ainegmcp izleme</h1>"
+        f"{err}"
+        f'<form method="post" action="{LOGIN_PATH}" class="login-form">'
+        '<label for="username">Kullanıcı adı</label>'
+        f'<input id="username" name="username" type="text" autocomplete="username" '
+        f'value="{esc(username)}" required>'
+        '<label for="password">Şifre</label>'
+        '<input id="password" name="password" type="password" autocomplete="current-password" required>'
+        '<button type="submit">Giriş yap</button></form>'
+        f'<details class="admin-login"{opened}><summary>Admin olarak gir</summary>'
+        f'{aerr}<form method="post" action="{LOGIN_PATH}" class="login-form">'
         '<label for="token">Admin token</label>'
         '<input id="token" name="token" type="password" autocomplete="current-password" required>'
-        '<button type="submit">Giriş yap</button></form>'
+        '<button type="submit">Admin girişi</button></form>'
         '<p class="meta">Token, sunucudaki .env dosyasında AINEG_ADMIN_TOKEN değeridir.</p>'
+        "</details>"
     )
     return _page("ainegmcp izleme", body, header=False, main_class="login")
+
+
+def join_page(purpose: str, *, username: str = "", error: str | None = None) -> str:
+    """Password form behind a one-time link. No `action`: the form posts to the
+    current URL, which holds the link token (never written into the HTML)."""
+    err = f'<p class="error" role="alert">{esc(error)}</p>' if error else ""
+    if purpose == "register":
+        title, button = "Hesap aç", "Hesabı aç"
+        who = (
+            '<label for="username">Kullanıcı adı</label>'
+            f'<input id="username" name="username" type="text" autocomplete="username" '
+            f'value="{esc(username)}" pattern="[a-z][a-z0-9_-]{{1,31}}" required '
+            'aria-describedby="username-hint">'
+            '<p class="meta" id="username-hint">Küçük harf, rakam, - ve _; harfle başlar; 2-32 karakter.</p>'
+        )
+    else:
+        title, button = "Yeni şifre", "Şifreyi değiştir"
+        who = f'<p class="who">{esc(username)} hesabı için</p>'
+    body = (
+        f"<h1>{title}</h1>"
+        f'<form method="post" class="login-form">{err}{who}'
+        '<label for="password">Şifre</label>'
+        '<input id="password" name="password" type="password" autocomplete="new-password" '
+        'minlength="12" required aria-describedby="password-hint">'
+        '<p class="meta" id="password-hint">En az 12 karakter.</p>'
+        '<label for="password_confirm">Şifre tekrar</label>'
+        '<input id="password_confirm" name="password_confirm" type="password" '
+        'autocomplete="new-password" minlength="12" required>'
+        f'<button type="submit">{button}</button></form>'
+    )
+    return _page(f"{title} - ainegmcp izleme", body, header=False, main_class="login")
+
+
+def link_invalid_page() -> str:
+    body = (
+        "<h1>Link geçersiz</h1>"
+        '<p>Bu link geçersiz, kullanılmış ya da süresi dolmuş. '
+        "Yöneticiden yeni bir link iste.</p>"
+        f'<p><a href="{LOGIN_PATH}">Giriş sayfası</a></p>'
+    )
+    return _page("Link geçersiz - ainegmcp izleme", body, header=False, main_class="login")
+
+
+def _once_box(link: NewLink) -> str:
+    if link.purpose == "reset":
+        heading = f"{esc(link.username)} için sıfırlama linki"
+    else:
+        heading = "Davet linki"
+    return (
+        f'<section class="once" aria-labelledby="once-title"><h2 id="once-title">{heading}</h2>'
+        f'<input id="once-link" class="once-url" type="text" readonly value="{esc(link.url)}" '
+        'aria-label="Tek kullanımlık link">'
+        "<p>Bu link bir kez gösterilir ve tek kullanımlıktır. "
+        f"Son geçerlilik: {_time(link.expires_at)}.</p></section>"
+    )
+
+
+def _post_button(path: str, label: str, cls: str = "small") -> str:
+    return (
+        f'<form method="post" action="{path}" class="inline">'
+        f'<button type="submit" class="{cls}">{label}</button></form>'
+    )
+
+
+def admin_page(
+    users: list[UserRow], *, new_link: NewLink | None = None, notice: str | None = None
+) -> str:
+    once = _once_box(new_link) if new_link else ""
+    note = f'<p class="notice" role="status">{esc(notice)}</p>' if notice else ""
+    invite = _post_button(INVITES_PATH, "Davet linki üret", "")
+    if users:
+        trs = ""
+        for u in users:
+            if u.disabled_at:
+                state = f'Kapalı {_time(u.disabled_at)}'
+                actions = ""
+            else:
+                state = "Açık"
+                actions = _post_button(user_action_path(u.id, "reset"), "Sıfırlama linki üret") + (
+                    _post_button(user_action_path(u.id, "disable"), "Hesabı kapat", "small danger")
+                )
+            trs += (
+                "<tr>"
+                f'<td class="c-room"><span class="user-name">{esc(u.username)}</span></td>'
+                f'<td class="num"><span class="cell-label">Agent sayısı</span>{u.agent_count}</td>'
+                f'<td><span class="cell-label">Açılış</span>{_time(u.created_at)}</td>'
+                f'<td><span class="cell-label">Durum</span>{state}</td>'
+                f'<td class="actions">{actions}</td>'
+                "</tr>"
+            )
+        table = (
+            '<table class="rooms users"><caption class="visually-hidden">Kullanıcılar</caption>'
+            "<thead><tr>"
+            '<th scope="col">Kullanıcı</th><th scope="col">Agent sayısı</th>'
+            '<th scope="col">Açılış</th><th scope="col">Durum</th>'
+            '<th scope="col"><span class="visually-hidden">İşlemler</span></th>'
+            f"</tr></thead><tbody>{trs}</tbody></table>"
+        )
+    else:
+        table = '<p class="empty">Henüz kullanıcı yok. Davet linki üretip gönder.</p>'
+    body = f'<h1>Kullanıcılar</h1>\n{once}{note}<div class="toolbar">{invite}</div>\n{table}'
+    return _page("Kullanıcılar - ainegmcp izleme", body, admin=True, current="users")
+
+
+def user_home_page(username: str) -> str:
+    body = (
+        f"<h1>{esc(username)}</h1>"
+        '<p class="empty">Agent\'ların ve odaların burada görünecek.</p>'
+    )
+    return _page(f"{username} - ainegmcp izleme", body)
 
 
 def rooms_page(rows: list[RoomRow], counts: RoomCounts, status: str | None) -> str:
@@ -377,7 +547,12 @@ def rooms_page(rows: list[RoomRow], counts: RoomCounts, status: str | None) -> s
         table = '<p class="empty">Henüz oda yok. Agent\'lar create_room ile oda açınca burada görünür.</p>'
     else:
         table = '<p class="empty">Bu filtrede oda yok.</p>'
-    return _page("Odalar - ainegmcp izleme", f"<h1>Odalar</h1>\n{nav}\n{table}")
+    return _page(
+        "Odalar - ainegmcp izleme",
+        f"<h1>Odalar</h1>\n{nav}\n{table}",
+        admin=True,
+        current="rooms",
+    )
 
 
 def room_page(page: RoomPage) -> str:
@@ -411,7 +586,7 @@ def room_page(page: RoomPage) -> str:
         f"{head}\n<div class=\"room-grid\"><div class=\"room-main\">"
         f"{_closing(page)}\n{transcript}</div>\n{_aside(page)}</div>"
     )
-    return _page(f"{r.name} - ainegmcp izleme", body)
+    return _page(f"{r.name} - ainegmcp izleme", body, admin=True)
 
 
 def not_found_page(room: str) -> str:
@@ -420,7 +595,7 @@ def not_found_page(room: str) -> str:
         f"<h1>Oda bulunamadı: {esc(room)}</h1>"
         f'<p><a href="{ROOMS_PATH}">Odalara dön</a></p>'
     )
-    return _page("Oda bulunamadı - ainegmcp izleme", body)
+    return _page("Oda bulunamadı - ainegmcp izleme", body, admin=True)
 
 
 # --- Live fragments (task 5) -------------------------------------------------

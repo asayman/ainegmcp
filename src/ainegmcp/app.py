@@ -79,11 +79,12 @@ def is_admin_path(path: str) -> bool:
     return path.startswith(ADMIN_PREFIX) or path == METRICS_PATH
 
 
-_TICKET_PATH_RE = re.compile(r"^(/files/(?:up|down)/)[^/?#]+")
+_TICKET_PATH_RE = re.compile(r"^(/files/(?:up|down)/|/watch/join/)[^/?#]+")
 
 
 def mask_ticket(path: str) -> str:
-    """`/files/up/<ticket>` and `/files/down/<ticket>` with the ticket as `***`."""
+    """`/files/up/<ticket>`, `/files/down/<ticket>` and `/watch/join/<link>` with
+    the credential as `***`."""
     return _TICKET_PATH_RE.sub(r"\1***", path)
 
 
@@ -407,7 +408,7 @@ def create_app(settings: Settings) -> Starlette:
     if admin_token is not None:
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
         mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
-        watch = Watch(admin_token, runtime.get_service)
+        watch = Watch(admin_token, runtime.get_service, settings.public_base_url)
         for path, methods, endpoint in watch.routes():
             mcp.custom_route(path, methods=methods)(endpoint)
     app = mcp.streamable_http_app(
