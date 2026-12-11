@@ -276,8 +276,19 @@ class Runtime:
             await database.close()
 
 
-async def healthz(_: Request) -> Response:
-    return JSONResponse({"status": "ok"})
+def _healthz_route(runtime: Runtime) -> Any:
+    """`/healthz`: 200 `{"status": "ok"}`, or 503 with the failed check names
+    (`db`, `files`; `starting` before the service runs). No paths, no errors."""
+
+    async def healthz(_: Request) -> Response:
+        service = runtime.service
+        failed = ["starting"] if service is None else await service.health()
+        if failed:
+            body = {"status": "error", "failed": failed}
+            return JSONResponse(body, status_code=503, headers=NO_STORE)
+        return JSONResponse({"status": "ok"}, headers=NO_STORE)
+
+    return healthz
 
 
 TRANSCRIPT_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -365,7 +376,7 @@ def _download_route(runtime: Runtime) -> Any:
 def create_app(settings: Settings) -> Starlette:
     runtime = Runtime(settings)
     mcp = build_mcp(runtime.get_service, lifespan=runtime.lifespan)
-    mcp.custom_route("/healthz", methods=["GET"])(healthz)
+    mcp.custom_route("/healthz", methods=["GET"])(_healthz_route(runtime))
     mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
     mcp.custom_route("/files/down/{ticket}", methods=["GET"])(_download_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None

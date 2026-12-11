@@ -22,6 +22,7 @@ import asyncio
 import hashlib
 import logging
 import math
+import os
 import re
 import secrets
 import shutil
@@ -75,6 +76,9 @@ NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
 SWEEP_INTERVAL_S = 5.0
+DISK_CHECK_INTERVAL_S = 60.0
+DISK_WARNING_POINTS = 10  # warn this many percentage points below the disk limit
+HEALTH_DB_TIMEOUT_S = 2.0
 CLEANUP_INTERVAL_S = 3600.0  # the file cleanup job runs this often inside the sweeper
 RETENTION_WARNING = timedelta(hours=24)  # files are announced this long before deletion
 
@@ -257,11 +261,16 @@ class Service:
         self._disk_usage = disk_usage
         self._clock = clock
         self._last_cleanup: float | None = None
+        self._last_disk_check: float | None = None
+        self._disk_warned = False  # set while usage stays at or above the warning level
         self.last_cleanup_at: str | None = None  # UTC time of the last finished cleanup
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
-        """Create the lobby if it does not exist yet."""
+        """Create the lobby if it does not exist yet, and the file folder
+        (`/healthz` checks that it exists)."""
+        if self.files is not None:
+            await asyncio.to_thread(self.files.root.mkdir, parents=True, exist_ok=True)
         async with self.db.transaction() as c:
             if await db.get_room(c, LOBBY) is None:
                 await db.create_room(
@@ -446,8 +455,56 @@ class Service:
         out["generated_at"] = db.utcnow()
         return out
 
+    async def check_disk(self) -> bool:
+        """Log one warning when disk use comes within `DISK_WARNING_POINTS` of the limit.
+
+        The limit is `disk_max_used` (AINEG_DISK_MAX_USED_PERCENT), where uploads
+        stop with QUOTA_EXCEEDED. The warning is written once per crossing: it
+        comes again only after use went below the warning level. Returns True
+        while use is at or above it.
+        """
+        if self.files is None:
+            return False
+        total, used = await asyncio.to_thread(self._disk_usage, self.files.root)
+        if total <= 0:
+            return False
+        percent = 100 * used / total
+        limit = round(100 * self.limits.disk_max_used)
+        warn_at = max(0, limit - DISK_WARNING_POINTS)
+        high = percent >= warn_at
+        if high and not self._disk_warned:
+            log.warning(
+                "disk %.1f%% used: uploads stop at %d%% (AINEG_DISK_MAX_USED_PERCENT)",
+                percent, limit,
+            )
+        self._disk_warned = high
+        return high
+
+    async def health(self) -> list[str]:
+        """Names of failed checks for `/healthz`: `db` (a query answers in
+        time) and `files` (the file folder exists and is writable). Empty: ok."""
+        failed: list[str] = []
+
+        async def ping() -> None:
+            async with self.db.read() as c:
+                await (await c.execute("SELECT 1")).fetchone()
+
+        try:
+            await asyncio.wait_for(ping(), HEALTH_DB_TIMEOUT_S)
+        except Exception:
+            log.exception("health: database check failed")
+            failed.append("db")
+        if self.files is not None:
+            root = self.files.root
+            ok = await asyncio.to_thread(lambda: root.is_dir() and os.access(root, os.W_OK))
+            if not ok:
+                log.error("health: file folder is missing or not writable")
+                failed.append("files")
+        return failed
+
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
-        """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).
+        """Call `sweep()` forever, `check_disk()` once a minute, and `cleanup()`
+        once an hour (both first at start).
 
         The app starts it as a task and cancels it on exit.
         """
@@ -457,6 +514,15 @@ class Service:
             except Exception:  # keep sweeping; one bad round must not stop timeouts
                 log.exception("sweep failed")
             now = self._clock()
+            if (
+                self._last_disk_check is None
+                or now - self._last_disk_check >= DISK_CHECK_INTERVAL_S
+            ):
+                self._last_disk_check = now
+                try:
+                    await self.check_disk()
+                except Exception:
+                    log.exception("disk check failed")
             if self._last_cleanup is None or now - self._last_cleanup >= CLEANUP_INTERVAL_S:
                 self._last_cleanup = now
                 try:

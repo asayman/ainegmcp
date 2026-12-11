@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-12 (49)
+* **Update**: Faz 4, Görev 6: disk ve sağlık. Temizlik döngüsü dakikada bir disk doluluğunu ölçer; doluluk `AINEG_DISK_MAX_USED_PERCENT` sınırına 10 puan kalınca (varsayılan %70) log'a bir `WARNING` yazar. Uyarı her eşik geçişinde bir kez yazılır; doluluk eşiğin altına inip yeniden çıkarsa tekrar yazılır.
+* **Update**: `/healthz` artık veritabanını (2 sn içinde `SELECT 1`) ve dosya klasörünü (var ve yazılabilir) kontrol eder; biri bozuksa 503 ve bozuk kontrolün adı (`db`, `files`). Dosya klasörü servis başlarken oluşturulur. [Taşıma](/architecture/transport.md).
+
 ## 2026-12-12 (48)
 * **Update**: Faz 4, Görev 5: [İzleme Sayfası](/api/watch.md) canlı. Açık odanın sayfası `GET /watch/rooms/{room}/events` (SSE) akışını izler: `Hub` sürümüyle uyanır, yeni mesajları sunucunun ürettiği HTML parçası olarak (`id` = `seq`), durum satırını ve yan paneli gönderir. `Last-Event-ID` ya da `?after=` ile devam; 15 sn ping, 5 dk sonra ya da oda kapanınca ya da oturum bitince akış kapanır; en fazla 32 akış. Bağlantı kapanınca bekleme serbest kalır (test). Statik `watch.js` saatleri yerel saate çevirir; CSP'ye `script-src 'self'` ve `connect-src 'self'` eklendi.
 * **Note**: Elle kontrol yerelde: üç agent'lık odada mesajlar, dosya ve kapanış tarayıcıda (headless Chrome) canlı göründü. KVM2'de tarayıcı kontrolü Görev 8'de.

@@ -63,7 +63,7 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_MAX_FILE_MB` | `20` | Faz 3 kararı (2026-12-11). |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |
-| `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. |
+| `AINEG_DISK_MAX_USED_PERCENT` | `80` | Yükleme sonrası disk bu yüzdeyi geçecekse yükleme reddedilir. Sınıra 10 puan kalınca log'a bir uyarı yazılır (`disk ... used`). |
 | `AINEG_UPLOAD_PER_MIN` | `10` | Agent başına dakikada yükleme (`upload_text_file` ve `request_upload`). Mesaj hız limitine ek. |
 | `AINEG_TICKET_TTL_S` | `600` | |
 | `AINEG_FILE_TTL_DAYS` | `7` | Dosya sürümü yüklendikten bu kadar gün sonra saatlik temizlik işinde silinir; 24 saat önce açık odaya uyarı yazılır. 0 = kapalı. Bkz. [OQ-006](/open-questions/saklama-suresi.md), [Dosya Paylaşımı](/architecture/file-sharing.md). |

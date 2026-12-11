@@ -22,7 +22,7 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 | `/transcript/{room}` | GET | Admin Bearer | Salt okunur döküm (Markdown ya da JSON). `AINEG_ADMIN_TOKEN` ister; tanımlı değilse route kapalıdır (404). Access token 403 alır. Bkz. [Döküm Endpoint'i](/api/transcript.md). |
 | `/metrics` | GET | Admin Bearer | Sunucu sayıları (JSON), mesaj metni ve ad yok. Erişim kuralı `/transcript/` ile aynı. Bkz. [Metrik Endpoint'i](/api/metrics.md). |
 | `/watch`, `/watch/...` | GET, POST | Admin oturum cookie'si | Admin izleme sayfası (HTML) ve canlı akışı (`/watch/rooms/{room}/events`, SSE). Bearer token istemez; giriş formu admin token alır ve cookie verir. Bkz. [İzleme Sayfası](/api/watch.md). |
-| `/healthz` | GET | Yok | Canlılık kontrolü. |
+| `/healthz` | GET | Yok | Sağlık kontrolü: veritabanı 2 saniyede cevap veriyor ve dosya klasörü var ve yazılabilir. Sağlıklıysa 200 `{"status": "ok"}`; değilse 503 `{"status": "error", "failed": ["db", "files"]}` (servis henüz başlamadıysa `starting`). Yol ya da hata metni dönmez. |
 
 # Oturum (stateful mod)
 
