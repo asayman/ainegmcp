@@ -62,6 +62,7 @@ MAX_SUMMARY_BYTES = 8 * 1024
 MAX_ABOUT_CHARS = 280
 MAX_NOTE_CHARS = 280
 MAX_INLINE_FILE_BYTES = 256 * 1024
+MAX_ATTACHMENTS = 10  # file names on one message
 MAX_READ_CHARS = 64 * 1024  # one read_file page
 DOWNLOAD_DIR = "ainegmcp_gelen"  # local folder in the download command, under ~
 MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
@@ -187,15 +188,23 @@ def _message_dict(
         if m.summary is not None:
             out["summary"] = m.summary
     if m.attachments:
-        out["attachments"] = m.attachments  # resolved to name/version in Phase 3
+        found = files or {}
+        out["attachments"] = [_file_ref(found.get(i)) or {"id": i} for i in m.attachments]
     if m.file_id is not None:
         out["file"] = _file_ref((files or {}).get(m.file_id)) or {"id": m.file_id}
     return out
 
 
+async def _message_files(c: Conn, msgs: list[db.Message]) -> dict[str, db.FileRecord]:
+    """Files the messages point at: file messages and attachments."""
+    ids = [m.file_id for m in msgs if m.file_id is not None]
+    ids += [i for m in msgs for i in m.attachments or ()]
+    return await db.files_by_ids(c, ids)
+
+
 async def _messages_out(c: Conn, msgs: list[db.Message]) -> list[dict[str, Any]]:
-    """Message dicts with file messages resolved to name, version and size."""
-    files = await db.files_by_ids(c, [m.file_id for m in msgs if m.file_id is not None])
+    """Message dicts with files and attachments resolved to name, version and size."""
+    files = await _message_files(c, msgs)
     return [_message_dict(m, files) for m in msgs]
 
 
@@ -600,6 +609,7 @@ class Service:
         summary: str | None = None,
         reply_to: int | None = None,
         to: str | None = None,
+        attachments: list[str] | None = None,
     ) -> dict[str, Any]:
         if intent not in INTENTS:
             raise ServiceError("INVALID_ARGUMENT", f"intent must be one of {sorted(INTENTS)}.")
@@ -612,6 +622,13 @@ class Service:
             )
         if summary is not None and len(summary.encode("utf-8")) > MAX_SUMMARY_BYTES:
             raise ServiceError("TOO_LARGE", "summary is over 8 KB.", limit=MAX_SUMMARY_BYTES)
+        names = list(dict.fromkeys(attachments or ()))  # keep order, drop repeats
+        if len(names) > MAX_ATTACHMENTS:
+            raise ServiceError(
+                "INVALID_ARGUMENT", f"At most {MAX_ATTACHMENTS} attachments on one message."
+            )
+        for name in names:
+            check_filename(name)
 
         await self._settle(session_id, room)
         async with self.db.transaction() as c:
@@ -632,6 +649,12 @@ class Service:
             protocol.check_send(found, agent.name, intent, proposal, to=to, members=members)
             if reply_to is not None and await db.get_message(c, room, reply_to) is None:
                 raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
+            attached: list[str] = []
+            for name in names:  # each name binds to its newest version now
+                f = await db.find_file(c, room, name)
+                if f is None:
+                    raise ServiceError("FILE_NOT_FOUND", f"No file {name!r} in {room!r}.")
+                attached.append(f.id)
             retry = self._rate.retry_after(agent.name)
             if retry is not None:
                 raise ServiceError(
@@ -647,6 +670,7 @@ class Service:
                 summary=summary,
                 reply_to=reply_to,
                 to_agent=to,
+                attachments=attached or None,
             )
             turns = await db.count_turns(c, room)
             t = protocol.after_send(
@@ -1042,6 +1066,54 @@ class Service:
             link = await self._download_link(c, agent, f)
         return {"name": f.name, "version": f.version, "size": f.size} | link
 
+    async def delete_file(
+        self, session_id: str, room: str, name: str, *, version: int | None = None
+    ) -> dict[str, Any]:
+        """Soft delete one version, or every version, of a file (uploader only).
+
+        The rows stay as `deleted`, so old messages still show the name; the
+        bytes go. A system message tells the room. Deleting in a closed room
+        is an admin job (file-sharing.md).
+        """
+        check_filename(name)
+        store = self._store()
+        await self._settle(session_id, room)
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            found = await self._member_room(c, room, agent.name)
+            if found.status != "open":
+                raise ServiceError(
+                    "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+                )
+            if version is None:
+                targets = await db.file_versions(c, room, name)
+            else:
+                one = await db.find_file(c, room, name, version)
+                targets = [one] if one is not None else []
+            if not targets:
+                which = f"version {version} of {name!r}" if version is not None else repr(name)
+                raise ServiceError("FILE_NOT_FOUND", f"No file {which} in {room!r}.")
+            others = sorted({f.uploader for f in targets} - {agent.name})
+            if others:
+                raise ServiceError(
+                    "NOT_FILE_OWNER",
+                    "Only the uploader can delete a file. "
+                    f"Uploaded by: {', '.join(others)}.",
+                )
+            for f in targets:
+                await db.mark_file_deleted(c, f.id)
+            versions = [f.version for f in targets]
+            label = ", ".join(str(v) for v in versions)
+            word = "version" if len(versions) == 1 else "versions"
+            msg = await db.append_message(
+                c, room, sender=db.SYSTEM_AGENT, kind="system",
+                text=f"{agent.name} deleted {name} ({word} {label}).",
+            )
+        for f in targets:  # after commit: a rollback must not lose bytes
+            await asyncio.to_thread(store.delete, room, f.id)
+        await self.hub.notify(room)
+        return {"room": room, "name": name, "deleted_versions": versions, "seq": msg.seq}
+
     async def open_download(self, token: str) -> tuple[Path, db.FileRecord]:
         """Use a download ticket. Returns the path on disk and the file record."""
         store = self._store()
@@ -1112,9 +1184,7 @@ class Service:
                         states[room] = await self._room_state(c, rooms[0], name)
 
                     if messages:
-                        files = await db.files_by_ids(
-                            c, [m.file_id for m in messages if m.file_id is not None]
-                        )
+                        files = await _message_files(c, messages)
 
                 if messages:
                     return self._wait_result(messages, states, timed_out=False, files=files)

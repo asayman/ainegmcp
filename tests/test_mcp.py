@@ -24,7 +24,7 @@ async def test_all_tools_listed(base_url: str) -> None:
         "join", "list_agents", "send_message", "wait_for_messages", "read_history",
         "leave", "list_rooms", "create_room", "close_room", "invite",
         "list_files", "upload_text_file", "request_upload", "read_file",
-        "get_download_url",
+        "get_download_url", "delete_file",
     }
 
 

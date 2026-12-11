@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-11 (36)
+* **Update**: Faz 3, Görev 5: `delete_file` tool'u. Sadece yükleyen siler; sürüm verilmezse tüm hazır sürümler. Soft delete: kayıt `deleted`, byte'lar diskten silinir, odaya sistem mesajı yazılır (sırayı değiştirmez). Kapalı odada `ROOM_CLOSED`. [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md).
+* **Decision**: Tüm sürümleri silerken başka agent'ın yüklediği bir sürüm varsa hiçbir sürüm silinmez (`NOT_FILE_OWNER`). Kısmi silme agent'ı şaşırtırdı.
+* **Update**: `send_message(attachments)`: en fazla 10 ad; her ad gönderim anındaki son sürüme bağlanır. Mesaj çıktısında ekler `{ name, version, size }`, silinmişse `deleted: true`. Dökümde ekler Görev 8'de çözülecek; şimdilik `file_id` listesi.
+
 ## 2026-12-11 (35)
 * **Update**: Faz 3, Görev 4: `read_file` ve `get_download_url` tool'ları, `GET /files/down/{ticket}`. Metin dosyası ve PDF metni sayfalı döner: `offset` ve `length` karakter sayar, sayfa en fazla 65536 karakter, `next_offset` metin bitince `null`. Diğer ikili dosyalar (ve metni çıkmayan PDF) tek kullanımlık indirme linki alır. İndirme `Content-Disposition: attachment`, `nosniff` ve `no-store` gönderir. Kapalı odanın dosyaları da okunur. [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md).
 * **Decision**: İndirme `command` satırı `curl -sSf -o ...` oldu (`-sf` yerine). Yüklemedeki `--fail-with-body` burada kullanılmaz: hata gövdesi indirilen dosyanın yerine yazılırdı. [Dosya Paylaşımı](/architecture/file-sharing.md).

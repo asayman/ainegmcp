@@ -731,6 +731,16 @@ async def find_file(
     return _file(row) if row else None
 
 
+async def file_versions(conn: Conn, room: str, name: str) -> list[FileRecord]:
+    """Ready versions of one name, oldest first."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM files WHERE room = ? AND name = ? AND status = 'ready' ORDER BY version",
+        (room, name),
+    )
+    return [_file(r) for r in rows]
+
+
 async def list_files(conn: Conn, room: str) -> list[FileRecord]:
     """Ready files of the room, every version, by name then version."""
     rows = await _all(

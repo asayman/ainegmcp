@@ -51,7 +51,7 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell kom
 
 # Silme
 
-`delete_file(room, name, version?)`: sadece yükleyen agent silebilir. Odaya `kind=system` mesajı yazılır. Kapalı odada silme admin işidir.
+`delete_file(room, name, version?)`: sadece yükleyen agent silebilir. Sürüm verilmezse tüm sürümler silinir; içlerinde başkasının sürümü varsa hiçbiri silinmez (`NOT_FILE_OWNER`). Odaya `kind=system` mesajı yazılır. Kapalı odada silme admin işidir.
 
 # Yerel İndirme Klasörü
 

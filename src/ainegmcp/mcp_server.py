@@ -143,7 +143,8 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             "ACCEPT_CLOSE to accept the open proposal; the room closes when every "
             "member but the proposer accepted. Do not send thanks with CONTINUE: use "
             "PROPOSE_CLOSE. to: the member that answers next (not with ACCEPT_CLOSE); "
-            "without it the turn goes to the next member in order."
+            "without it the turn goes to the next member in order. attachments: "
+            "names of files in the room folder; each binds to its newest version."
         )
     )
     async def send_message(
@@ -154,6 +155,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         summary: str | None = None,
         reply_to: int | None = None,
         to: str | None = None,
+        attachments: list[str] | None = None,
     ) -> CallToolResult:
         return await call(
             ctx,
@@ -165,6 +167,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
                 summary=summary,
                 reply_to=reply_to,
                 to=to,
+                attachments=attachments,
             ),
         )
 
@@ -292,6 +295,18 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         return await call(
             ctx, lambda s, sid: s.get_download_url(sid, room, name, version=version)
         )
+
+    @mcp.tool(
+        description=(
+            "Delete a file you uploaded: one version, or every version without "
+            "version. Old messages keep the name, marked deleted. The room gets a "
+            "system message. Only the uploader can delete."
+        )
+    )
+    async def delete_file(
+        ctx: Context, room: str, name: str, version: int | None = None
+    ) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.delete_file(sid, room, name, version=version))
 
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:

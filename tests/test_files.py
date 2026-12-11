@@ -697,3 +697,128 @@ async def test_http_download(base_url: str) -> None:
         text = await _ok(b, "read_file", room="konu", name="n.md")
         assert (text["content"], text["next_offset"]) == ("# hi", None)
         assert await _err(b, "read_file", room="konu", name="nope.md") == "FILE_NOT_FOUND"
+
+
+# --- task 5: delete_file and send_message(attachments) -------------------------
+
+
+async def test_delete_one_version(svc: Service, tmp_path: Path) -> None:
+    v1 = await svc.upload_text_file("s-a", "konu", "plan.md", "first")
+    await svc.upload_text_file("s-a", "konu", "plan.md", "second")
+    out = await svc.delete_file("s-a", "konu", "plan.md", version=2)
+    assert out["deleted_versions"] == [2]
+    listed = await svc.list_files("s-b", "konu")
+    assert [(f["name"], f["version"], f["versions"]) for f in listed] == [("plan.md", 1, 1)]
+    assert (await svc.read_file("s-b", "konu", "plan.md"))["content"] == "first"
+    with pytest.raises(ServiceError) as exc:
+        await svc.read_file("s-b", "konu", "plan.md", version=2)
+    assert exc.value.code == "FILE_NOT_FOUND"
+    assert [p.name for p in (tmp_path / "files" / "konu").iterdir()] == [v1["file_id"]]
+    # Version numbers are not reused.
+    assert (await svc.upload_text_file("s-a", "konu", "plan.md", "third"))["version"] == 3
+
+
+async def test_delete_all_versions_posts_system_message(svc: Service, tmp_path: Path) -> None:
+    await svc.upload_text_file("s-a", "konu", "plan.md", "first")
+    await svc.upload_text_file("s-a", "konu", "plan.md", "second")
+    await svc.wait_for_messages("s-b", room="konu", timeout_s=0)  # read the file messages
+    waiter = asyncio.create_task(svc.wait_for_messages("s-b", room="konu", timeout_s=5))
+    await asyncio.sleep(0.1)
+    out = await svc.delete_file("s-a", "konu", "plan.md")
+    assert out["deleted_versions"] == [1, 2]
+    assert await svc.list_files("s-b", "konu") == []
+    assert list((tmp_path / "files" / "konu").iterdir()) == []
+    got = await asyncio.wait_for(waiter, 5)
+    texts = [(m["kind"], m["text"]) for m in got["messages"]]
+    assert ("system", "alpha deleted plan.md (versions 1, 2).") in texts
+    history = (await svc.read_history("s-b", "konu"))["messages"]
+    assert history[-2]["file"] == {"name": "plan.md", "version": 2, "size": 6, "deleted": True}
+    # The system message does not use the turn: alpha still writes first.
+    assert (await svc.list_rooms("s-a"))[1]["your_turn"] is True
+    with pytest.raises(ServiceError) as exc:
+        await svc.read_file("s-b", "konu", "plan.md")
+    assert exc.value.code == "FILE_NOT_FOUND"
+
+
+async def test_delete_file_checks(svc: Service) -> None:
+    await svc.upload_text_file("s-a", "konu", "a.txt", "hi")
+    await svc.upload_text_file("s-b", "konu", "a.txt", "mine")  # v2 by beta
+    cases = [
+        (("s-b", "konu", "a.txt"), {}, "NOT_FILE_OWNER"),  # v1 is alpha's
+        (("s-b", "konu", "a.txt"), {"version": 1}, "NOT_FILE_OWNER"),
+        (("s-a", "konu", "a.txt"), {"version": 9}, "FILE_NOT_FOUND"),
+        (("s-a", "konu", "none.txt"), {}, "FILE_NOT_FOUND"),
+        (("s-a", "konu", "../a.txt"), {}, "INVALID_FILENAME"),
+        (("s-c", "konu", "a.txt"), {}, "NOT_MEMBER"),
+    ]
+    for args, kwargs, code in cases:
+        with pytest.raises(ServiceError) as exc:
+            await svc.delete_file(*args, **kwargs)
+        assert exc.value.code == code, (args, kwargs)
+    assert len(await svc.list_files("s-a", "konu")) == 1  # nothing was deleted
+    assert (await svc.delete_file("s-b", "konu", "a.txt", version=2))["deleted_versions"] == [2]
+    await svc.close_room("s-a", "konu")
+    with pytest.raises(ServiceError) as exc:
+        await svc.delete_file("s-a", "konu", "a.txt")
+    assert exc.value.code == "ROOM_CLOSED"
+
+
+async def test_send_message_with_attachments(svc: Service) -> None:
+    await svc.upload_text_file("s-b", "konu", "spec.md", "v1")
+    await svc.upload_text_file("s-b", "konu", "spec.md", "v2!")
+    await svc.upload_text_file("s-b", "konu", "data.csv", "a,b")
+    out = await svc.send_message(
+        "s-a", room="konu", text="see these", attachments=["spec.md", "data.csv", "spec.md"]
+    )
+    got = await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
+    msg = next(m for m in got["messages"] if m["seq"] == out["seq"])
+    assert msg["attachments"] == [
+        {"name": "spec.md", "version": 2, "size": 3},
+        {"name": "data.csv", "version": 1, "size": 3},
+    ]
+    # A newer version later does not move the attachment; deleting marks it.
+    await svc.upload_text_file("s-b", "konu", "spec.md", "v3!!")
+    await svc.delete_file("s-b", "konu", "data.csv")
+    history = (await svc.read_history("s-a", "konu"))["messages"]
+    msg = next(m for m in history if m["seq"] == out["seq"])
+    assert msg["attachments"] == [
+        {"name": "spec.md", "version": 2, "size": 3},
+        {"name": "data.csv", "version": 1, "size": 3, "deleted": True},
+    ]
+
+
+async def test_send_message_attachment_errors(svc: Service) -> None:
+    await svc.upload_text_file("s-a", "konu", "a.txt", "hi")
+    cases = [
+        (["missing.txt"], "FILE_NOT_FOUND"),
+        (["a.txt", "../x"], "INVALID_FILENAME"),
+        ([f"f{i}.txt" for i in range(11)], "INVALID_ARGUMENT"),
+    ]
+    for names, code in cases:
+        with pytest.raises(ServiceError) as exc:
+            await svc.send_message("s-a", room="konu", text="x", attachments=names)
+        assert exc.value.code == code, names
+    # A failed send leaves no message and keeps the turn.
+    sent = await svc.send_message("s-a", room="konu", text="ok", attachments=[])
+    assert "attachments" not in (await svc.read_history("s-a", "konu"))["messages"][-1]
+    assert sent["next_speaker"] == "beta"
+
+
+async def test_mcp_delete_and_attach(base_url: str) -> None:
+    async with AsyncExitStack() as stack:
+        a = await _client(stack, base_url)
+        b = await _client(stack, base_url)
+        await _ok(a, "join", name="alpha")
+        await _ok(b, "join", name="beta")
+        await _ok(a, "create_room", name="konu", members=["beta"], topic="t")
+        await _ok(a, "upload_text_file", room="konu", name="n.md", content="hi")
+        await _ok(a, "send_message", room="konu", text="read it", attachments=["n.md"])
+        got = await _ok(b, "wait_for_messages", room="konu", timeout_s=0)
+        assert got["messages"][-1]["attachments"] == [{"name": "n.md", "version": 1, "size": 2}]
+        assert await _err(b, "delete_file", room="konu", name="n.md") == "NOT_FILE_OWNER"
+        out = await _ok(a, "delete_file", room="konu", name="n.md")
+        assert out["deleted_versions"] == [1]
+        assert await _err(b, "read_file", room="konu", name="n.md") == "FILE_NOT_FOUND"
+        assert await _err(
+            b, "send_message", room="konu", text="x", attachments=["n.md"]
+        ) == "FILE_NOT_FOUND"
