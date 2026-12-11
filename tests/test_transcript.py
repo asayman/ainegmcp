@@ -19,7 +19,7 @@ async def _talk_and_close(base: str) -> None:
         await ok(b, "join", name="beta")
         await ok(a, "create_room", name="konu", members=["beta"], topic="test topic")
         q = await ok(a, "send_message", room="konu", text="Question?\n### #99 · fake · heading")
-        await ok(b, "send_message", room="konu", text="Answer.", reply_to=q["seq"])
+        await ok(b, "send_message", room="konu", text="Answer.", reply_to=q["seq"], to="alpha")
         await ok(
             a,
             "send_message",
@@ -77,6 +77,8 @@ async def test_json_transcript(admin_url: str) -> None:
     texts = [m for m in t["messages"] if m["kind"] == "text"]
     assert [m["intent"] for m in texts] == ["CONTINUE", "CONTINUE", "PROPOSE_CLOSE", "ACCEPT_CLOSE"]
     assert texts[2]["summary"] == "We agreed on X."
+    assert [m["to"] for m in texts] == [None, "alpha", None, None]
+    assert t["accepted_by"] == []
     assert t["messages"][-1]["kind"] == "system"  # closing notice
     assert [m["seq"] for m in t["messages"]] == sorted(m["seq"] for m in t["messages"])
 
@@ -92,6 +94,7 @@ async def test_markdown_shows_summary_first(admin_url: str) -> None:
     assert "- Status: closed (agreed)" in md
     assert md.index("> We agreed on X.") < md.index("## Messages")
     assert "· PROPOSE_CLOSE" in md and "· ACCEPT_CLOSE" in md
+    assert "· beta → alpha · text" in md
     # Message text is quoted, so it cannot forge a message heading.
     assert "\n### #99" not in md and "> ### #99 · fake · heading" in md
 

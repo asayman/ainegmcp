@@ -22,9 +22,10 @@ timestamp: 2026-12-09T00:00:00Z
 
 # Faz 2 — Üç Agent
 
-* Kapsam: üç agent sıra kuralı ([OQ-002](/open-questions/uc-agent-sira.md)), çok üyeli kapanış (tüm diğer üyelerin kabulü).
-* Katılımcılar aynı anda: Claude Code, Antigravity IDE, `agy` CLI. IDE ve `agy` aynı makinede aynı config'i paylaşır; üçüncü agent ayrı makinede ya da ayrı adla çalışır.
+* Kapsam: üç agent sıra kuralı ([ADR-011](/decisions/adr-011-multi-agent-turn.md): `to` alanı, yoksa round-robin), çok üyeli kapanış (tüm diğer üyelerin kabulü), `invite`.
+* Katılımcılar aynı anda: iki headless Claude Code (`claude -p`, ayrı adlar) ve `agy` CLI (kullanıcı kararı, 2026-12-11). IDE ve `agy` aynı config'i ve adı paylaştığı için birlikte çalışmaz.
 * Bitiş: T-08 – T-10 geçer.
+* Görevler: [Faz 2 İş Listesi](/plan/phase-2-tasks.md).
 
 # Faz 3 — Dosya Paylaşımı
 

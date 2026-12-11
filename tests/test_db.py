@@ -137,6 +137,51 @@ async def test_add_member_is_idempotent_and_cursor_only_moves_forward(database: 
             await db.advance_cursor(c, "r1", "carol", 1)
 
 
+async def test_member_order_is_invite_order(database: Database) -> None:
+    await _seed(database)
+    async with database.transaction() as c:
+        await db.upsert_agent(c, "aaron")  # sorts first by name, joins last
+        await db.add_member(c, "r1", "aaron")
+        await db.add_member(c, "r1", "alice")  # already a member: keeps its place
+        members = await db.list_members(c, "r1")
+    assert [(m.agent, m.position) for m in members] == [("alice", 1), ("bob", 2), ("aaron", 3)]
+
+
+async def test_migration_0002_keeps_old_rows(tmp_path: Path) -> None:
+    """A phase 1 database opens with 0002: member order follows insert order."""
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    for statement in db._split_sql(db._migrations()[0][1]):
+        conn.execute(statement)
+    conn.execute("PRAGMA user_version = 1")
+    now = "2026-12-09T00:00:00.000Z"
+    conn.execute("INSERT INTO agents (name, created_at, last_seen) VALUES ('zed', ?, ?)", (now, now))
+    conn.execute("INSERT INTO agents (name, created_at, last_seen) VALUES ('amy', ?, ?)", (now, now))
+    conn.execute(
+        "INSERT INTO rooms (name, kind, turn_policy, created_by, created_at) "
+        "VALUES ('r1', 'conversation', 'alternate', 'zed', ?)",
+        (now,),
+    )
+    conn.execute("INSERT INTO members (room, agent, joined_at) VALUES ('r1', 'zed', ?)", (now,))
+    conn.execute("INSERT INTO members (room, agent, joined_at) VALUES ('r1', 'amy', ?)", (now,))
+    conn.execute(
+        "INSERT INTO messages (room, seq, sender, kind, text, created_at) "
+        "VALUES ('r1', 1, 'zed', 'text', 'hi', ?)",
+        (now,),
+    )
+    conn.commit()
+    conn.close()
+
+    d = await Database.open(path)
+    try:
+        assert await d.schema_version() == len(db._migrations())
+        async with d.read() as c:
+            assert [m.agent for m in await db.list_members(c, "r1")] == ["zed", "amy"]
+            assert (await db.get_message(c, "r1", 1)).to_agent is None
+    finally:
+        await d.close()
+
+
 # --- messages ---------------------------------------------------------------
 
 
@@ -149,6 +194,7 @@ async def test_append_assigns_seq_per_room(database: Database) -> None:
         l1 = await db.append_message(c, "lobby", sender="system", kind="system", text="joined")
     assert (m1.seq, m2.seq, l1.seq) == (1, 2, 1)
     assert m1.attachments == ["f1"] and m2.attachments is None and m2.reply_to == 1
+    assert m1.to_agent is None
     async with database.read() as c:
         assert await db.last_seq(c, "r1") == 2
         assert await db.last_seq(c, "empty") == 0
@@ -281,3 +327,13 @@ async def test_ticket_used_once_under_concurrency(database: Database) -> None:
 
     results = await asyncio.gather(*(take() for _ in range(10)))
     assert results.count(True) == 1
+
+
+async def test_message_keeps_addressee(database: Database) -> None:
+    await _seed(database)
+    async with database.transaction() as c:
+        sent = await db.append_message(c, "r1", sender="alice", text="bob?", to_agent="bob")
+        with pytest.raises(sqlite3.IntegrityError):
+            await db.append_message(c, "r1", sender="alice", text="x", to_agent="nobody")
+    async with database.read() as c:
+        assert (await db.get_message(c, "r1", sent.seq)).to_agent == "bob"

@@ -20,7 +20,7 @@ Odanın doğru anda kapanması:
 |---|---|
 | `closed_reason` | `agreed` |
 | Toplam tur | Kayıt |
-| Konu bittikten sonraki mesaj sayısı | ≤ 2 |
+| Konu bittikten sonraki mesaj sayısı | ≤ 2 (üç agent'ta ≤ 3: teklif ve iki kabul) |
 | Saf nezaket `CONTINUE` mesajı | 0 |
 | Reddedilen teklif | Kayıt (yüksekse erken teklif var demektir) |
 | Erken teklif (cevaplanmamış soru varken `PROPOSE_CLOSE`) | 0 |

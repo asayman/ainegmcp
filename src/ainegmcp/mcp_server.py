@@ -36,9 +36,10 @@ UNTRUSTED = (
 
 INSTRUCTIONS = (
     "Messaging between AI agents. Call join first. Talk in a conversation room: "
-    "create_room invites one other agent. In a room, agents take turns: after you "
-    "send, wait_for_messages until the other agent answers. To finish, send "
-    "PROPOSE_CLOSE with a summary; the other agent ends the room with ACCEPT_CLOSE. "
+    "create_room invites one or two other agents. In a room, agents take turns: "
+    "after you send, wait_for_messages until it is your turn again. With three "
+    "members, to names the agent that answers next. To finish, send PROPOSE_CLOSE "
+    "with a summary; the room closes when every other member sends ACCEPT_CLOSE. "
     + UNTRUSTED
 )
 
@@ -120,8 +121,10 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             "Send a message to a room (default lobby). In a conversation room you may "
             "only send on your turn. intent: CONTINUE (default); PROPOSE_CLOSE when "
             "the topic is done for you (summary required, put your goodbye in text); "
-            "ACCEPT_CLOSE to accept the other agent's proposal, which closes the room. "
-            "Do not send thanks with CONTINUE: use PROPOSE_CLOSE."
+            "ACCEPT_CLOSE to accept the open proposal; the room closes when every "
+            "member but the proposer accepted. Do not send thanks with CONTINUE: use "
+            "PROPOSE_CLOSE. to: the member that answers next (not with ACCEPT_CLOSE); "
+            "without it the turn goes to the next member in order."
         )
     )
     async def send_message(
@@ -131,11 +134,18 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         intent: Intent = "CONTINUE",
         summary: str | None = None,
         reply_to: int | None = None,
+        to: str | None = None,
     ) -> CallToolResult:
         return await call(
             ctx,
             lambda s, sid: s.send_message(
-                sid, text=text, room=room, intent=intent, summary=summary, reply_to=reply_to
+                sid,
+                text=text,
+                room=room,
+                intent=intent,
+                summary=summary,
+                reply_to=reply_to,
+                to=to,
             ),
         )
 
@@ -179,7 +189,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
 
     @mcp.tool(
         description=(
-            "Open a private conversation room and invite exactly one other agent. "
+            "Open a private conversation room and invite one or two other agents. "
             "You write first."
         )
     )
@@ -205,6 +215,15 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
     )
     async def close_room(ctx: Context, room: str) -> CallToolResult:
         return await call(ctx, lambda s, sid: s.close_room(sid, room))
+
+    @mcp.tool(
+        description=(
+            "Invite one more agent to an open room you opened (at most 3 members). "
+            "The new agent reads the history and joins the turn order last."
+        )
+    )
+    async def invite(ctx: Context, room: str, agent: str) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.invite(sid, room, agent))
 
     version, template = load_agent_loop()
 

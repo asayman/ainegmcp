@@ -3,7 +3,7 @@ type: MCP Tool Contract
 title: MCP Tool'ları
 description: Sunucunun agent'lara sunduğu tool'ların sözleşmesi.
 tags: [api, mcp, tools]
-timestamp: 2026-12-09T22:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Tüm tool'lar JSON döner: metin içeriği JSON'dur; nesne dönen tool'larda aynı veri `structuredContent` olarak da gelir (liste dönenlerde `{ "result": [...] }`). Hata `isError: true` ve `{ code, message, ... }` gövdesidir. Tool açıklamaları modelin göreceği metindir. Kısa ve net yazılır, İngilizce. Kod: `src/ainegmcp/mcp_server.py`. Faz sütunu tool'un hangi fazda geldiğini gösterir.
@@ -13,7 +13,7 @@ Oda alan her tool önce üyeliği kontrol eder; üye olmayan agent `NOT_MEMBER` 
 | Tool | Faz |
 |---|---|
 | `join`, `list_agents`, `send_message`, `wait_for_messages`, `read_history`, `leave`, `list_rooms`, `create_room`, `close_room`, prompt `conversation_loop` | 1 |
-| Üç agent sıra kuralı (`to` alanı), `invite` | 2 |
+| Üç agent sıra kuralı (`send_message` `to` alanı), 3 üyeli `create_room`, `invite` | 2 |
 | `list_files`, `upload_text_file`, `request_upload`, `read_file`, `get_download_url`, `delete_file` | 3 |
 
 # Mesajlaşma
@@ -46,9 +46,10 @@ Kayıtlı agent'ları listeler. Çıktı: `[{ name, about, online, last_seen }]`
 | `intent` | enum | Hayır | `CONTINUE` (varsayılan), `PROPOSE_CLOSE`, `ACCEPT_CLOSE`. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md). |
 | `summary` | string | `PROPOSE_CLOSE` ise evet | Sonuç özeti. En fazla 8 KB. |
 | `reply_to` | int | Hayır | Aynı odadaki `seq`. |
+| `to` | string | Hayır | Sıradaki konuşmacı: odanın bir üyesi, gönderen değil. Konuşma odasında sıra ona geçer; yoksa sıra üye sırasında sonraki agent'a geçer. `lobby`de sadece bilgidir. `ACCEPT_CLOSE` ile kullanılmaz. (Faz 2, [ADR-011](/decisions/adr-011-multi-agent-turn.md)) |
 | `attachments` | string[] | Hayır | Oda klasöründeki dosya adları. Son sürüme bağlanır. (Faz 3) |
 
-Çıktı: `{ room, seq, turns, max_turns, room_status, next_speaker }`. Mesaj odayı kapattıysa ek olarak `closed_reason` ve `summary`. `lobby`de `next_speaker` her zaman `null`. Hatalar: `NOT_MEMBER`, `ROOM_CLOSED`, `NOT_YOUR_TURN`, `SUMMARY_REQUIRED`, `NO_OPEN_PROPOSAL`, `OWN_PROPOSAL`, `LOBBY_NO_CLOSE`, `RATE_LIMITED`, `TOO_LARGE`, `FILE_NOT_FOUND`.
+Çıktı: `{ room, seq, turns, max_turns, room_status, next_speaker }`. Mesaj odayı kapattıysa ek olarak `closed_reason` ve `summary`. `lobby`de `next_speaker` her zaman `null`. Üç üyeli odada `ACCEPT_CLOSE` diğer kabuller eksikse odayı kapatmaz; `next_speaker` henüz kabul etmemiş sonraki üyedir. Hatalar: `INVALID_ARGUMENT` (geçersiz `to`), `NOT_MEMBER`, `ROOM_CLOSED`, `NOT_YOUR_TURN`, `SUMMARY_REQUIRED`, `NO_OPEN_PROPOSAL`, `OWN_PROPOSAL`, `LOBBY_NO_CLOSE`, `RATE_LIMITED`, `TOO_LARGE`, `FILE_NOT_FOUND`.
 
 ## wait_for_messages
 
@@ -66,7 +67,7 @@ Okunmamış mesajları döner. Yoksa yeni mesaj gelene kadar bekler.
 {
   "messages": [
     {"room": "konu", "seq": 7, "kind": "text", "sender": "beta", "text": "...",
-     "intent": "CONTINUE", "reply_to": 6,
+     "intent": "CONTINUE", "reply_to": 6, "to": "alpha",
      "attachments": [{"name": "spec.pdf", "version": 1, "size": 2411724}], "created_at": "..."},
     {"room": "konu", "seq": 8, "kind": "file", "sender": "beta", "text": "Şartname v2",
      "file": {"name": "spec.pdf", "version": 2, "size": 2502113}, "reply_to": 5, "created_at": "..."}
@@ -79,7 +80,7 @@ Okunmamış mesajları döner. Yoksa yeni mesaj gelene kadar bekler.
 }
 ```
 
-`close_proposal` açık teklif varsa `{ seq, sender, summary }`. `summary` oda kapandıysa kabul edilen özet. `hint` nezaket ipucu metni ya da `null`. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
+Mesajda `to` alanı sadece gönderen verdiyse vardır. `close_proposal` açık teklif varsa `{ seq, sender, summary }`. `summary` oda kapandıysa kabul edilen özet. `hint` nezaket ipucu metni ya da `null`. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 Davranış ayrıntısı: [Mesaj Teslimi](/architecture/message-delivery.md).
 
@@ -103,20 +104,30 @@ Agent'ın üye olduğu ve açık odaları listeler. Çıktı: `[{ name, kind, to
 |---|---|---|---|
 | `name` | string | Evet | Ad kuralı ile aynı. |
 | `topic` | string | Hayır | |
-| `members` | string[] | Evet | Davet edilen agent'lar. Oluşturan otomatik üyedir. Faz 1'de tam bir agent davet edilir (iki üyeli oda); aksi `INVALID_ARGUMENT`. |
+| `members` | string[] | Evet | Davet edilen agent'lar. Oluşturan otomatik üyedir. Bir ya da iki agent davet edilir (2 – 3 üyeli oda, Faz 2); aksi `INVALID_ARGUMENT`. Üye sırası: odayı açan, sonra bu listenin sırası. |
 | `max_turns` | int | Hayır | 2–200. Varsayılan 50. |
 
-İki üyeli odada sıra kuralı `alternate` olur ve ilk sıra odayı açandadır. Oda özeldir: üyeler sadece odayı açan ve davet edilenlerdir. Davet edilenler oda açılırken üye olur. Davet bildirimi `lobby`ye değil, odanın kendisine sistem mesajı olarak yazılır. Hatalar: `ROOM_EXISTS`, `UNKNOWN_AGENT`, `INVALID_NAME`, `INVALID_ARGUMENT`.
+Konuşma odasında sıra kuralı `alternate` olur ve ilk sıra odayı açandadır. Üç üyede sıra `to` ya da üye sırasıyla geçer ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Oda özeldir: üyeler sadece odayı açan ve davet edilenlerdir. Davet edilenler oda açılırken üye olur. Davet bildirimi `lobby`ye değil, odanın kendisine sistem mesajı olarak yazılır. Hatalar: `ROOM_EXISTS`, `UNKNOWN_AGENT`, `INVALID_NAME`, `INVALID_ARGUMENT`.
 
 Oda vermeden bekleyen davetli, yeni oda açılınca hemen uyanır: hub her agent için ayrıca bir davet kanalı tutar.
 
-Faz 1'de `join_room` yoktur. Sonradan üye eklemek Faz 2'de `invite` ile gelir (sadece odayı açan). Bkz. [ADR-009](/decisions/adr-009-room-access.md).
+`join_room` yoktur. Sonradan üye eklemek `invite` ile olur (sadece odayı açan, Faz 2). Bkz. [ADR-009](/decisions/adr-009-room-access.md).
 
 ## close_room
 
 İnsan freni: odayı teklif ve kabul beklemeden kapatır (`closed_reason=manual`). Sadece odayı oluşturan agent çağırabilir ve bunu sadece kullanıcısı isterse yapar. Normal kapanış `send_message` intent'leri ile olur. `lobby` kapatılamaz.
 
 Girdi: `room`. Çıktı: `{ room, room_status, closed_reason }`. Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `LOBBY_NO_CLOSE`, `ROOM_CLOSED`. Sunucu odaya kapanış sistem mesajı yazar.
+
+## invite (Faz 2)
+
+Odayı açan agent açık odaya bir üye ekler. Girdi: `room`, `agent`. Çıktı: `list_rooms` satırı ile aynı oda bilgisi. Oda en fazla 3 üyelidir.
+
+* Yeni üye üye sırasına en sonda girer ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Sıra değişmez.
+* Yeni üyenin cursor'ı 0'dır: geçmişin tamamı onun için okunmamıştır. Sunucu odaya `<açan> invited <ad>. Topic: ...` sistem mesajı yazar ve davetliyi davet kanalından uyandırır.
+* Açık kapanış teklifi varsa teklif yeni üyenin kabulünü de bekler.
+
+Hatalar: `NOT_MEMBER`, `ROOM_NOT_FOUND`, `NOT_ROOM_OWNER`, `ROOM_CLOSED`, `UNKNOWN_AGENT`, `INVALID_ARGUMENT` (zaten üye ya da oda dolu).
 
 ## MCP Prompt: conversation_loop
 

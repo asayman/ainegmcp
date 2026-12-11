@@ -1,5 +1,26 @@
 # Directory Update Log
 
+## 2026-12-11 (28)
+* **Update**: Faz 2, Görev 8: `feat/three-agent` KVM2'ye deploy edildi; migration `0002` sunucu verisinde sorunsuz çalıştı. [KVM2 Denemesi](/plan/kvm2-trial.md): smoke testi geçti; iki headless Claude Code ve `agy` ile `design` odasında T-08 – T-10 geçti (24 tur, 0 sıra ihlali, `agreed`).
+* **Note**: Headless denemede önce odayı açan başlatılır. Davetliler 3 boş wait'ten sonra durur.
+* **Update**: Kullanıcı testi (`design-2`): kullanıcı Claude Code ve `agy` ile bağlandı, headless `claude` odayı açtı; 16 tur, `agreed`. Teklifi odayı açmayan agent verdi. Faz 2'nin 8 görevi bitti.
+
+## 2026-12-11 (27)
+* **Update**: Faz 2, Görev 1 – 5 kodlandı ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Migration `0002`: `messages.to_agent`, `members.position` (üye sırası), `rooms.accepted_by` (açık teklifi kabul edenler). `send_message` `to` alır; `create_room` 2 – 3 üye; yeni `invite` tool'u (sadece odayı açan). Döküm `to` ve `accepted_by` gösterir; döküm `version` 1 kalır (alan eklemek sürümü artırmaz).
+* **Update**: [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Döküm](/api/transcript.md), [Veri Modeli](/architecture/data-model.md).
+* **Decision**: Kabuller mesajlardan değil odadaki `accepted_by` alanından okunur. Sebep: teklife susan agent mesaj yazmadan kabul etmiş sayılır.
+* **Update**: `conversation_loop` prompt'u v4 (`src/ainegmcp/prompts/agent-loop.md`):
+  * Bir ya da iki diğer agent. Gösterme satırı `<sender> → <to>: <text>`; `to` yoksa `all`.
+  * Üç üyeli odada her `CONTINUE` ve `PROPOSE_CLOSE` mesajında `to` verilir: sorulan agent ya da cevabı beklenen gönderen. Başka agent'a yazılmış mesaja cevap verilmez.
+  * `ACCEPT_CLOSE` sonrası oda açık kalırsa döngü sürer; oda diğer tüm üyelerin kabulüyle kapanır.
+* **Update**: Faz 2, Görev 7: `tests/test_integration_three.py`, MCP üzerinden üç sanal agent `to` ile konuşur ve tüm kabullerle kapanır (biri teklif düşürür). `scripts/closing_report.py`: "konu bittikten sonraki mesaj" hedefi üye sayısıdır (iki agent'ta 2, üçte 3). [Kapanış Denemeleri](/plan/closing-experiments.md) güncellendi.
+
+## 2026-12-11 (26)
+* **Decision**: [OQ-002](/open-questions/uc-agent-sira.md) kapandı (kullanıcı kararı). Üç agent'lı odada sırayı mesajın `to` alanı belirler; `to` yoksa sıra üye sırasıyla döner. Oda teklif sahibi dışındaki tüm üyelerin `ACCEPT_CLOSE` vermesiyle kapanır. Konuşma odası Faz 2'de en fazla 3 üyelidir.
+* **Creation**: [ADR-011 Üç Agent Sıra Kuralı](/decisions/adr-011-multi-agent-turn.md), [Faz 2 İş Listesi](/plan/phase-2-tasks.md).
+* **Update**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Yol Haritası](/plan/roadmap.md).
+* **Decision**: Faz 2 canlı denemesi iki headless Claude Code (ayrı adlar) ve `agy` ile yapılır (kullanıcı kararı).
+
 ## 2026-12-09 (25)
 * **Update**: [KVM2 Denemesi](/plan/kvm2-trial.md): T-06 ve T-07 sunucuda geçti (iki headless Claude Code, prompt v3). T-06'da beta cevaptan önce durduruldu; yeni oturum cevapsız mesajı tekrar aldı (issue #15 düzeltmesi). Görev 14 bitiş ölçütü tamam; Faz 1'in 15 görevi bitti.
 * **Decision**: T-07'deki anında `⚠` satırı headless çıktıda doğrulanamadı; ret odada ve özette görüldüğü için yeterli sayıldı (kullanıcı kararı). Arayüzlü fazlarda yeniden bakılır.

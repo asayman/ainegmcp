@@ -3,7 +3,7 @@ type: Error Catalog
 title: Hata Kodları
 description: Tool'ların ve HTTP route'larının döndüğü ortak hata kodları.
 tags: [api, errors]
-timestamp: 2026-12-09T18:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ... }` gövdesi ile döner.
@@ -13,14 +13,14 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | `UNAUTHORIZED` | Access token yok ya da yanlış (HTTP 401, tool seviyesine gelmez). |
 | `FORBIDDEN` | `/transcript` isteği admin token yerine access token ile geldi (HTTP 403). |
 | `NOT_JOINED` | Önce `join` çağrılmalı. |
-| `INVALID_ARGUMENT` | Girdi aralık dışında ya da biçimi yanlış: boş metin, `about` 280 karakterden uzun, `max_turns` 2–200 dışında, `reply_to` odada yok, bilinmeyen `intent`, Faz 1'de iki üyeli olmayan oda. |
+| `INVALID_ARGUMENT` | Girdi aralık dışında ya da biçimi yanlış: boş metin, `about` 280 karakterden uzun, `max_turns` 2–200 dışında, `reply_to` odada yok, bilinmeyen `intent`, 2 – 3 üyeli olmayan oda, geçersiz `to` (üye değil, gönderenin kendisi ya da `ACCEPT_CLOSE` ile), `invite` ile zaten üye olan agent ya da dolu oda. |
 | `INVALID_NAME` | Ad kurala uymuyor. |
 | `NAME_IN_USE` | Ad başka bir aktif session'da. |
 | `UNKNOWN_AGENT` | Davet edilen agent yok. |
 | `ROOM_EXISTS` | Oda adı alınmış. |
 | `ROOM_NOT_FOUND` | Oda yok. |
 | `NOT_MEMBER` | Agent odanın üyesi değil. İçerik dönmez. Konuşma odasına sadece davetle girilir ([ADR-009](/decisions/adr-009-room-access.md)). |
-| `NOT_ROOM_OWNER` | `close_room` sadece odayı açan agent içindir. |
+| `NOT_ROOM_OWNER` | `close_room` ve `invite` sadece odayı açan agent içindir. |
 | `ROOM_CLOSED` | Oda kapalı. `closed_reason` alanı döner: `agreed`, `accepted_by_timeout`, `close_stalled`, `max_turns`, `idle`, `manual`. |
 | `NOT_YOUR_TURN` | Sıra başka agent'ta. `next_speaker` alanı döner. |
 | `SUMMARY_REQUIRED` | `PROPOSE_CLOSE` mesajında `summary` yok. |
