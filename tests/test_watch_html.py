@@ -196,4 +196,61 @@ def test_admin_nav():
     users = w.admin_page([])
     assert 'aria-current="page">Kullanıcılar' in users
     home = w.user_home_page("bob")
-    assert w.ADMIN_PATH not in home and "top-nav" not in home and w.LOGOUT_PATH in home
+    assert w.ADMIN_PATH not in home and "Kullanıcılar" not in home and w.LOGOUT_PATH in home
+    assert f'href="{w.AGENTS_PATH}"' in home and 'aria-current="page">Odalar' in home
+
+
+def _agent(**kw) -> w.AgentRow:
+    base = dict(name="alpha", created_at=T, last_seen=None,
+                token_created_at=None, token_last_used_at=None)
+    base.update(kw)
+    return w.AgentRow(**base)
+
+
+def test_agent_action_path_quotes_name():
+    assert w.agent_action_path("a-b", "token") == "/watch/agents/a-b/token"
+    assert w.agent_action_path("a/b c", "revoke") == "/watch/agents/a%2Fb%20c/revoke"
+
+
+def test_agents_page_escapes_and_token_once():
+    doc = w.agents_page(EVIL, [_agent(name=EVIL)], error=EVIL, notice=EVIL, name=EVIL)
+    assert "<script>alert(1)" not in doc
+    assert 'class="once"' not in doc
+    doc = w.agents_page("bob", [], new_token=w.NewToken(agent="alpha", token=EVIL))
+    assert 'class="once"' in doc and "alpha için token" in doc and "readonly" in doc
+    assert "<script>alert(1)" not in doc
+
+
+def test_agents_page_form_and_limit():
+    doc = w.agents_page("bob", [_agent(name=f"a{i}") for i in range(9)])
+    assert f'action="{w.AGENTS_PATH}"' in doc and 'name="name"' in doc and "Ad ekle" in doc
+    doc = w.agents_page("bob", [_agent(name=f"a{i}") for i in range(w.MAX_AGENTS)])
+    assert 'name="name"' not in doc and "Ad ekle" not in doc and "Sınıra ulaştın" in doc
+
+
+def test_agents_page_token_actions():
+    doc = w.agents_page("bob", [_agent(name="idle"), _agent(name="live", token_created_at=T)])
+    assert "Yeni token üret" in doc and doc.count("İptal et") == 1
+    assert w.agent_action_path("live", "revoke") in doc
+    assert w.agent_action_path("idle", "revoke") not in doc
+    assert w.agent_action_path("idle", "token") in doc
+    assert "Yok" in doc and "Var, " in doc
+
+
+def test_agents_page_empty_and_nav():
+    doc = w.agents_page("bob", [])
+    assert 'class="empty"' in doc
+    assert 'aria-current="page">Agent' in doc and "Kullanıcılar" not in doc
+    assert f'href="{w.ROOMS_PATH}">Odalar' in doc
+
+
+def test_admin_unowned_assignment():
+    doc = w.admin_page([_user(id=3), _user(id=4, username="gone", disabled_at=T)],
+                       unowned=["old-one", EVIL])
+    assert f'action="{w.ADMIN_AGENTS_PATH}"' in doc
+    assert 'select id="assign-name" name="name"' in doc and 'name="user_id"' in doc
+    assert 'value="3"' in doc and 'value="4"' not in doc
+    assert "Sahipsiz agent adları" in doc and "<script>alert(1)" not in doc
+    assert w.ADMIN_AGENTS_PATH not in w.admin_page([_user()])
+    assert w.ADMIN_AGENTS_PATH not in w.admin_page([_user()], unowned=[])
+    assert w.ADMIN_AGENTS_PATH not in w.admin_page([_user(disabled_at=T)], unowned=["x"])
