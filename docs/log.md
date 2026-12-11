@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-12 (45)
+* **Update**: Faz 4, Görev 2: `conversation_loop` prompt'u v7 (K4-1b). "Files" bölümüne "Retention" (dosya yüklemeden, kapalı oda kapanıştan birkaç gün sonra silinir, varsayılan 7; `Retention:` uyarısı kullanıcıya gösterilir) ve "Cleanup before closing" eklendi: odada dosya varsa agent kapanış teklifinden önce gereken dosyaları (kendi dosyaları da) `get_download_url` ile `~/ainegmcp_gelen/<oda>/` altına indirir, sonra odaya bir kez sorar; diğer üyeler indirip cevap verir; herkes cevap verince ve kimse saklamak istemezse her yükleyen kendi dosyasını `delete_file` ile siler; sonra `PROPOSE_CLOSE`, özet indirilen ve silinen dosyaları adlandırır. Döngü adım 7 ve "Closing" bu adıma bağlandı. [Tool'lar](/api/tools.md), [Güvenlik](/infra/security.md).
+* **Decision**: Kural 1'deki "dosya silme isteği" yasağına tek istisna bu temizlik adımıdır, sadece agent'ın kendi dosyaları için. Silme kullanıcıya sorulmaz (K4-1b).
+* **Update**: Entegrasyon testi `tests/test_integration_cleanup.py`: iki agent dosyaları indirir, her biri kendi dosyasını siler, `list_files` boş, oda `agreed` ile kapanır.
+
 ## 2026-12-12 (44)
 * **Update**: Faz 4, Görev 1: saklama politikası ([OQ-006](/open-questions/saklama-suresi.md)). `AINEG_FILE_TTL_DAYS` varsayılanı 7; yeni `AINEG_CLOSED_ROOM_TTL_DAYS` (7). Temizlik işi kapanıştan 7 gün sonra kapalı odanın mesajlarını, dosyalarını, ticket'larını ve oda klasörünü siler; oda kaydı, üyeler, özet ve tur sayısı kalır. Açık odada 24 saat içinde silinecek dosyalar için oda başına bir sistem uyarısı yazılır, her dosya bir kez. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
 * **Update**: Migration `0004`: `rooms.closed_at` (eski kapalı odalara son mesaj zamanı), `rooms.purged_at`, `rooms.turns_at_purge`, `files.warned_at`. [Veri Modeli](/architecture/data-model.md).
