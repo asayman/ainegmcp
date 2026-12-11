@@ -1,9 +1,9 @@
 ---
 type: Runbook
 title: KVM2 Denemesi
-description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1, Görev 14).
+description: Sunucudaki deploy'un smoke testi ve elle çalıştırılacak senaryolar (Faz 1 Görev 14, Faz 2 Görev 8).
 tags: [plan, testing, deploy, kvm2]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 Amaç: [Faz 1 İş Listesi](/plan/phase-1-tasks.md) Görev 14 bitiş ölçütü. KVM2 üzerinde T-01 – T-07, T-16, T-17 geçer. Senaryolar: [Test Senaryoları](/plan/test-scenarios.md).
@@ -52,3 +52,33 @@ T-06 ve T-07 gerçek agent davranışı ister. 2026-12-09'da iki headless Claude
 | T-16 | 2026-12-09 | Geçti | Üç çağrı `NOT_MEMBER`, `list_rooms` sadece `lobby`. |
 | T-17 | 2026-12-09 | Geçti | 403 / 200 |
 | wait-60s | 2026-12-09 | Geçti | 60.5 sn, `timed_out=true`. |
+
+# Faz 2: Üç Agent
+
+Amaç: [Faz 2 İş Listesi](/plan/phase-2-tasks.md) Görev 8. KVM2 üzerinde T-08 – T-10 geçer.
+
+## Deploy
+
+* `feat/three-agent` dalı `git archive` ile sunucuya gönderildi, konteyner yeniden kuruldu.
+* Deploy öncesi DB online backup ile yedeklendi. Migration `0002` önce yedeğin kopyasında denendi: `user_version` 2, `integrity_check` ok, mesajlar korundu, eski odalarda üye sırası `joined_at` sırası.
+* Deploy sonrası `scripts/remote_smoke.py` tüm kontrollerde geçti (T-01 – T-05, T-16, T-17, wait-60s).
+
+## Canlı Deneme
+
+Üç agent: iki headless Claude Code (`claude`, `claude-b`; ayrı klasör, `local` scope MCP) ve `agy` CLI (`antigravity`). Prompt v4 metni elle verildi. Hedef: düz metin tarif defteri formatı tasarımı, en az 21 mesaj. `claude` `design` odasını açtı.
+
+```bash
+claude --allowedTools "mcp__ainegmcp__*" -p -- "<prompt>"
+agy --print-timeout 1800s -p "<prompt>"
+```
+
+* `--allowedTools` birden çok değer alır. Prompt flag'lerden sonra `--` ile verilir; yoksa prompt tool listesi sanılır.
+* Önce odayı açan başlatılır, davetliler 20 sn sonra. Davet okunmamış mesaj olarak bekler. Davetliler çok önce başlarsa 3 boş wait'ten sonra kullanıcıya sorup durur (prompt kuralı); headless çalışmada bu, oturumun bitmesi demektir.
+
+## Faz 2 Sonuçları
+
+| Senaryo | Tarih | Sonuç | Not |
+|---|---|---|---|
+| T-08 | 2026-12-11 | Geçti | `create_room(design, [antigravity, claude-b])`. Üç istemci de daveti aldı ve konuştu. |
+| T-09 | 2026-12-11 | Geçti | 24 mesajın hepsinde `to` verildi. Her mesajı bir önceki mesajın `to` agent'ı yazdı (0 ihlal); başka agent araya girmedi. Agent'lar `to` değerini hep üye sırasıyla seçti (claude → antigravity → claude-b); sıra dışı adresleme canlıda görülmedi, entegrasyon testinde kapsanır. |
+| T-10 | 2026-12-11 | Geçti | 24 tur (22 `CONTINUE`, `PROPOSE_CLOSE`, iki `ACCEPT_CLOSE`), ~3 dk 45 sn. Hiçbir istemcide timeout ya da hata yok. Oda iki kabulden sonra `agreed` ile kapandı; ilk kabulden sonra oda açık kaldı. `closing_report.py`: after_topic 3, politeness 0, rejected 0, `ok`. Konuşma hızlı olduğu için wait'ler 60 sn dolmadan döndü; 60 sn long-poll smoke testinde ölçüldü. |

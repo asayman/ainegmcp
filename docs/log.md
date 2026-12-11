@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-11 (28)
+* **Update**: Faz 2, Görev 8: `feat/three-agent` KVM2'ye deploy edildi; migration `0002` sunucu verisinde sorunsuz çalıştı. [KVM2 Denemesi](/plan/kvm2-trial.md): smoke testi geçti; iki headless Claude Code ve `agy` ile `design` odasında T-08 – T-10 geçti (24 tur, 0 sıra ihlali, `agreed`).
+* **Note**: Headless denemede önce odayı açan başlatılır. Davetliler 3 boş wait'ten sonra durur.
+
 ## 2026-12-11 (27)
 * **Update**: Faz 2, Görev 1 – 5 kodlandı ([ADR-011](/decisions/adr-011-multi-agent-turn.md)). Migration `0002`: `messages.to_agent`, `members.position` (üye sırası), `rooms.accepted_by` (açık teklifi kabul edenler). `send_message` `to` alır; `create_room` 2 – 3 üye; yeni `invite` tool'u (sadece odayı açan). Döküm `to` ve `accepted_by` gösterir; döküm `version` 1 kalır (alan eklemek sürümü artırmaz).
 * **Update**: [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Döküm](/api/transcript.md), [Veri Modeli](/architecture/data-model.md).
