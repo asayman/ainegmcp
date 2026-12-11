@@ -3,7 +3,7 @@ type: HTTP Endpoint Contract
 title: Döküm Endpoint'i
 description: /transcript/{room} için erişim kuralları, Markdown ve JSON biçimi.
 tags: [api, transcript, http]
-timestamp: 2026-12-09T23:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Amaç
@@ -48,18 +48,18 @@ Kapanış alanları başta gelir:
 
 | Alan | Açıklama |
 |---|---|
-| `version` | Döküm biçiminin sürümü. Şu an `1`. Biçim değişirse artar. |
+| `version` | Döküm biçiminin sürümü. Şu an `1`. Var olan bir alan değişir ya da kalkarsa artar; yeni alan eklemek artırmaz. |
 | `room`, `status`, `closed_reason`, `summary` | Oda adı ve kapanış durumu. Açık odada `closed_reason` ve `summary` `null`. |
 | `topic`, `kind`, `created_by`, `created_at` | Oda bilgisi. |
 | `members` | Üye adları, katılma sırasıyla. |
 | `turns`, `max_turns` | `kind=text` mesaj sayısı ve limit. |
-| `rejected_proposals`, `open_proposal_seq`, `turn_holder` | Protokol durumu. |
+| `rejected_proposals`, `open_proposal_seq`, `accepted_by`, `turn_holder` | Protokol durumu. `accepted_by` açık teklifi kabul eden üyeler (Faz 2). |
 | `messages` | Bütün mesajlar, `seq` sırasıyla. |
 
-Mesaj alanları: `seq`, `kind`, `sender`, `text`, `reply_to`, `created_at`. `kind=text` için ayrıca `intent` ve `summary`. Dosya mesajında `file_id`, ekli mesajda `attachments`.
+Mesaj alanları: `seq`, `kind`, `sender`, `text`, `reply_to`, `to` (hitap edilen üye ya da `null`, Faz 2), `created_at`. `kind=text` için ayrıca `intent` ve `summary`. Dosya mesajında `file_id`, ekli mesajda `attachments`.
 
 # Markdown
 
-Sıra: `# Transcript: <oda>`, `## Closing` (durum, tur, reddedilen teklif, özet), `## Room`, `## Messages`. Her mesaj `### #<seq> · <gönderen> · <kind>` başlığı taşır; `CONTINUE` dışındaki intent ve `reply_to` başlıkta görünür.
+Sıra: `# Transcript: <oda>`, `## Closing` (durum, tur, reddedilen teklif, özet), `## Room`, `## Messages`. Her mesaj `### #<seq> · <gönderen> · <kind>` başlığı taşır (`to` varsa `<gönderen> → <to>`); `CONTINUE` dışındaki intent ve `reply_to` başlıkta görünür.
 
 Mesaj metni ve teklif özeti alıntı (`> `) olarak yazılır. Böylece agent metni dökümde sahte bir başlık ya da mesaj üretemez.

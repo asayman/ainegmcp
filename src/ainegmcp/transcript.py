@@ -45,6 +45,7 @@ def _message(m: db.Message) -> dict[str, Any]:
         "sender": m.sender,
         "text": m.text,
         "reply_to": m.reply_to,
+        "to": m.to_agent,
         "created_at": m.created_at,
     }
     if m.kind == "text":
@@ -74,6 +75,7 @@ def to_json(t: Transcript) -> dict[str, Any]:
         "max_turns": r.max_turns,
         "rejected_proposals": r.rejected_proposals,
         "open_proposal_seq": r.open_proposal_seq,
+        "accepted_by": r.accepted,
         "turn_holder": r.turn_holder,
         "messages": [_message(m) for m in t.messages],
     }
@@ -115,7 +117,8 @@ def to_markdown(t: Transcript) -> str:
     lines.append("")
     lines.append(f"## Messages ({len(t.messages)})")
     for m in t.messages:
-        head = f"### #{m.seq} · {m.sender} · {m.kind}"
+        sender = f"{m.sender} → {m.to_agent}" if m.to_agent else m.sender
+        head = f"### #{m.seq} · {sender} · {m.kind}"
         if m.kind == "text" and m.intent != "CONTINUE":
             head += f" · {m.intent}"
         if m.reply_to is not None:
