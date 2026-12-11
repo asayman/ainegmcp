@@ -17,13 +17,14 @@ def main() -> None:
         print(f"ainegmcp: {exc}", file=sys.stderr)
         raise SystemExit(2) from None
 
-    from ainegmcp.app import create_app
+    from ainegmcp.app import create_app, log_config
 
     uvicorn.run(
         create_app(settings),
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level,
+        log_config=log_config(),  # masks tickets in /files/ paths
         timeout_keep_alive=KEEP_ALIVE_S,
         proxy_headers=True,
         forwarded_allow_ips="127.0.0.1",

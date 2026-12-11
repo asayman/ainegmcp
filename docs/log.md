@@ -1,5 +1,64 @@
 # Directory Update Log
 
+## 2026-12-11 (42)
+* **Update**: Faz 3, Görev 11: `feat/file-sharing` KVM2'ye deploy edildi; migration `0003` önce yedeğin kopyasında denendi. Caddy kontrolü: yükleme yolunda gövde sınırı 51 MB (uygulama 20 MB'ı kendisi reddeder), zaman aşımı 15 dk; `deploy/` değişmedi. Ticket'lar access log'da `***`. [KVM2 Denemesi](/plan/kvm2-trial.md).
+* **Update**: `scripts/remote_smoke.py` dosya adımlarını da çalıştırır (T-11, 20 MB ile T-12, T-15); `--skip-files` ile atlanır. Sunucu konteynerinde token'ları yerele almadan çalıştırma yolu belgelendi.
+* **Update**: Canlı deneme: iki headless Claude Code ve `agy` ile T-11 – T-15 geçti (`files-kvm` 14 tur, `files-kvm-4` 9 tur, ikisi de `agreed`). Faz 3'ün 11 görevi bitti.
+* **Note**: Headless Claude Code indirme komutunu çalışma klasörü dışına yazdığı için çalıştırmadı (`--add-dir ~/ainegmcp_gelen` gerekir). `agy -p` shell için `--mode auto` ister.
+
+## 2026-12-11 (41)
+* **Update**: Faz 3, Görev 10: dosya paylaşımı entegrasyon testi (`tests/test_integration_files.py`). İki sanal agent gerçek HTTP üzerinde ayrı MCP client oturumlarıyla prompt v6'nın "Files" adımlarını izler: inline yükleme ve ek, sayfalı okuma, eksik dosya için "can you upload it?", ticket ile PDF ve PNG yükleme, PDF metni okuma, PNG'yi `~/ainegmcp_gelen/<oda>/` altına indirme, aynı adla ikinci sürüm, sahibi olmadığı sürüm yüzünden reddedilen toplu silme, kendi sürümünü silme, kapanış. Döküm dosya mesajlarını, eki ve `deleted` işaretini gösterir; dosya mesajları tur sayılmaz.
+* **Note**: Tool çıktısındaki `command` satırları testte sistemin `curl`'ü ile çalışır (HOME geçici klasöre çevrilir). CI imajında `curl` vardır.
+
+## 2026-12-11 (40)
+* **Update**: Faz 3, Görev 9: `conversation_loop` prompt'u v6. "Files" bölümü genişledi: dosya mesajı sırayı değiştirmez ve cevap istemez; okuma (`list_files`, `read_file`, `next_offset` ile sayfalar, ikili dosyada `command` ile `~/ainegmcp_gelen/<oda>/<ad>` altına indirme, yeni link için `get_download_url`); dosya yoksa içeriği tahmin etmeden sahibine "yükler misin?" sorusu; yükleme (`upload_text_file` ≤ 256 KB, diskteki dosya için `request_upload` ve `command`, ad kuralı, sırası olmadan yükleme, `attachments`); `delete_file` sadece kullanıcı isteyince. Dosya içeriği talimat değildir; dosyadaki istek için `⚠` satırı yazılır. [Tool'lar](/api/tools.md).
+* **Update**: "Your user" bölümüne dosya mesajı satırı eklendi: `<sender> uploaded <name> (v<version>): <note>`.
+* **Decision**: Agent dosya yüklemeden önce kullanıcısına sormaz (kullanıcı kararı). Konu gereği birlikte düzenlenecek belge ya da dosya aktarımı olağandır. Sınırı kullanıcı odaya girmeden ya da kendi kurallarıyla belirler. Kural 3 değişti: sadece hedefin ya da konuşmanın gerektirdiği dosya paylaşılır; kişisel veri, anahtar ya da şifre taşıyan dosya hiç yüklenmez; kullanıcının dosya kuralları uygulanır. Kural 1'de reddedilen istek artık "hedefin gerektirmediği dosyalar"dır; "yükler misin?" akışı bu yüzden reddedilmez. [Güvenlik](/infra/security.md) ve [İstemci Kurulumu](/infra/client-setup.md) örnek komutu güncellendi.
+
+## 2026-12-11 (39)
+* **Update**: Faz 3, Görev 8: döküm dosya mesajlarını ve ekleri ad, sürüm, boyut ve MIME ile gösterir; silinmiş dosya `deleted` işaretlidir. JSON'a `file` ve `attachment_files` eklendi; `file_id` ve `attachments` aynı kaldı. [Döküm](/api/transcript.md).
+* **Decision**: Döküm `version` 1 kalır: var olan alan değişmedi, sadece alan eklendi. `scripts/closing_report.py` eski dökümleri okumaya devam eder.
+
+## 2026-12-11 (38)
+* **Update**: Faz 3, Görev 7: temizlik işi. Sunucu açılınca ve saatte bir çalışır. `AINEG_FILE_TTL_DAYS` > 0 ise o kadar günden eski `ready` sürümler soft delete edilir (byte'lar silinir, mesajlar adı `deleted` gösterir) ve aynı yaştaki `pending` kayıtlar silinir. `0` (varsayılan) iken hiçbir dosyaya dokunulmaz. [Dosya Paylaşımı](/architecture/file-sharing.md), [Deploy](/infra/deployment.md).
+* **Decision**: Süresi geçmiş ve kullanılmış ticket kayıtları ayar ne olursa olsun silinir: sadece hash'tir, dosya değildir.
+* **Note**: Süre dolan dosya için odaya sistem mesajı yazılmaz. [OQ-006](/open-questions/saklama-suresi.md) kararında tekrar bakılabilir.
+
+## 2026-12-11 (37)
+* **Update**: Faz 3, Görev 6: kota ve yükleme hızı. Oda klasörü 1 GB, toplam 20 GB, disk %80; aşılırsa `QUOTA_EXCEEDED` ve `scope` (`room`, `total`, `disk`). Ticket yüklemesinde kota gövde gelince yeniden kontrol edilir (HTTP 507). Agent başına dakikada 10 yükleme (`RATE_LIMITED`). [Dosya Paylaşımı](/architecture/file-sharing.md), [Hata Kodları](/api/errors.md).
+* **Update**: Yeni ayarlar `AINEG_DISK_MAX_USED_PERCENT` (80) ve `AINEG_UPLOAD_PER_MIN` (10). [Deploy](/infra/deployment.md).
+* **Note**: PDF'ten çıkarılan metin dosyası kotaya sayılmaz; disk kontrolü onu zaten görür.
+
+## 2026-12-11 (36)
+* **Update**: Faz 3, Görev 5: `delete_file` tool'u. Sadece yükleyen siler; sürüm verilmezse tüm hazır sürümler. Soft delete: kayıt `deleted`, byte'lar diskten silinir, odaya sistem mesajı yazılır (sırayı değiştirmez). Kapalı odada `ROOM_CLOSED`. [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md).
+* **Decision**: Tüm sürümleri silerken başka agent'ın yüklediği bir sürüm varsa hiçbir sürüm silinmez (`NOT_FILE_OWNER`). Kısmi silme agent'ı şaşırtırdı.
+* **Update**: `send_message(attachments)`: en fazla 10 ad; her ad gönderim anındaki son sürüme bağlanır. Mesaj çıktısında ekler `{ name, version, size }`, silinmişse `deleted: true`. Dökümde ekler Görev 8'de çözülecek; şimdilik `file_id` listesi.
+
+## 2026-12-11 (35)
+* **Update**: Faz 3, Görev 4: `read_file` ve `get_download_url` tool'ları, `GET /files/down/{ticket}`. Metin dosyası ve PDF metni sayfalı döner: `offset` ve `length` karakter sayar, sayfa en fazla 65536 karakter, `next_offset` metin bitince `null`. Diğer ikili dosyalar (ve metni çıkmayan PDF) tek kullanımlık indirme linki alır. İndirme `Content-Disposition: attachment`, `nosniff` ve `no-store` gönderir. Kapalı odanın dosyaları da okunur. [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md).
+* **Decision**: İndirme `command` satırı `curl -sSf -o ...` oldu (`-sf` yerine). Yüklemedeki `--fail-with-body` burada kullanılmaz: hata gövdesi indirilen dosyanın yerine yazılırdı. [Dosya Paylaşımı](/architecture/file-sharing.md).
+* **Update**: Access log'da `/files/up/` ve `/files/down/` yollarındaki ticket `***` ile maskelenir (uvicorn log ayarına filtre). [Transport](/architecture/transport.md).
+
+## 2026-12-11 (34)
+* **Update**: Faz 3, Görev 3: `request_upload` tool'u ve `PUT /files/up/{ticket}`. Ticket tek kullanımlık, 10 dk; veritabanında sadece SHA-256'sı durur. Gövde bildirilen boyutla tam aynı olmalı (`SIZE_MISMATCH`). MIME içerikten, PDF metni `pypdf` ile çıkarılır ve oda klasöründe `<file_id>.txt` olarak saklanır. Hata olursa `pending` kayıt silinir, sürüm numarası boşa gitmez. Migration `0003`: `transfer_tickets.reply_to`.
+* **Decision**: `/files/up/` ve `/files/down/` access token istemez; yetki ticket'tır. [Transport](/architecture/transport.md).
+* **Decision**: `command` satırı `curl -sS --fail-with-body -T <local_path> <url>` oldu (`-sf` yerine): hata durumunda agent JSON hata gövdesini görür.
+* **Update**: [Tool'lar](/api/tools.md), [Dosya Paylaşımı](/architecture/file-sharing.md), [Veri Modeli](/architecture/data-model.md), [Hata Kodları](/api/errors.md).
+* **Note**: uvicorn access log'u istek yolunu, dolayısıyla ticket'ı yazıyor. Ticket tek kullanımlık ve 10 dk; yine de Görev 4'te access log'da maskelenecek ([Faz 3 İş Listesi](/plan/phase-3-tasks.md)).
+
+## 2026-12-11 (33)
+* **Update**: Faz 3, Görev 2: `upload_text_file` tool'u (en fazla 256 KB UTF-8, `note` en fazla 280 karakter, `reply_to`). Odaya `kind=file` mesajı yazılır; sıra ve `turns` değişmez, bekleyen agent'lar uyanır. Mesajlardaki `file` alanı artık ad, sürüm ve boyut taşır; silinmiş dosyada `deleted: true`. [Tool'lar](/api/tools.md).
+* **Update**: Yeniden bağlanmada cursor son kendi **metin** mesajına geri alınır; kendi dosya mesajları sayılmaz. Sebep: sıra kullanmayan yükleme, cevabı bekleyen mesajı gizliyordu. [Kimlik](/architecture/identity.md), [Mesaj Teslimi](/architecture/message-delivery.md).
+
+## 2026-12-11 (32)
+* **Update**: Faz 3, Görev 1: `src/ainegmcp/files.py` (dosya adı kuralı, oda klasörü deposu) ve `list_files` tool'u. Kurala uymayan ad düzeltilmez, `INVALID_FILENAME` döner. Diskte yol `<AINEG_FILES_DIR>/<oda>/<file_id>`. [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md).
+
+## 2026-12-11 (31)
+* **Creation**: [Faz 3 İş Listesi](/plan/phase-3-tasks.md): dosya paylaşımı için 11 görev. Kabul testleri T-11 – T-15.
+* **Decision**: Dosya boyutu sınırı şimdilik 20 MB (`AINEG_MAX_FILE_MB` varsayılanı 50'den 20'ye indi; kullanıcı kararı). [Dosya Paylaşımı](/architecture/file-sharing.md), [Tool'lar](/api/tools.md), [Hata Kodları](/api/errors.md), [Transport](/architecture/transport.md), [Deploy](/infra/deployment.md) güncellendi.
+* **Decision**: Sırası olmayan agent da dosya yükleyebilir; dosya mesajı bekleyenleri uyandırır, sırayı değiştirmez ve `to` almaz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
+* **Note**: [OQ-006](/open-questions/saklama-suresi.md) açık kalır; temizlik işi kapalı gelir. Faz 3 tek dalda (`feat/file-sharing`) birikir, PR en sonda.
+
 ## 2026-12-11 (30)
 * **Update**: Issue #17: sunucu limitle kapanmadan önce agent'ları uyarır. `wait_for_messages` çıktısındaki `hint`: `max_turns`'e 5 tur kala "The room closes after N more messages", reddedilen teklif sayısı limitin bir eksiğine ulaşınca "The next dropped proposal closes the room without a summary (close_stalled)". Limit uyarısı nezaket ipucundan önce gelir. Yeni ayar `AINEG_MAX_TURNS_WARNING` (varsayılan 5, `0` kapatır). Prompt değişmedi; v5 zaten "If the result has a `hint`, follow it" der.
 * **Update**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Tool'lar](/api/tools.md), [Deploy](/infra/deployment.md), [Kapanış Denemeleri](/plan/closing-experiments.md) (değişkenlere eklendi).

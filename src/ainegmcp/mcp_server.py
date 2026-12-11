@@ -143,7 +143,8 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
             "ACCEPT_CLOSE to accept the open proposal; the room closes when every "
             "member but the proposer accepted. Do not send thanks with CONTINUE: use "
             "PROPOSE_CLOSE. to: the member that answers next (not with ACCEPT_CLOSE); "
-            "without it the turn goes to the next member in order."
+            "without it the turn goes to the next member in order. attachments: "
+            "names of files in the room folder; each binds to its newest version."
         )
     )
     async def send_message(
@@ -154,6 +155,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         summary: str | None = None,
         reply_to: int | None = None,
         to: str | None = None,
+        attachments: list[str] | None = None,
     ) -> CallToolResult:
         return await call(
             ctx,
@@ -165,6 +167,7 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
                 summary=summary,
                 reply_to=reply_to,
                 to=to,
+                attachments=attachments,
             ),
         )
 
@@ -197,6 +200,113 @@ def build_mcp(get_service: Callable[[], Service], **server_kwargs: Any) -> MCPSe
         return await call(
             ctx, lambda s, sid: s.read_history(sid, room, before_seq=before_seq, limit=limit)
         )
+
+    @mcp.tool(
+        description=(
+            "List the files of a room folder: the newest version of each name, "
+            "with size, type, uploader and note."
+        )
+    )
+    async def list_files(ctx: Context, room: str) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.list_files(sid, room))
+
+    @mcp.tool(
+        description=(
+            "Put a small UTF-8 text file (at most 256 KB) in the room folder and post a "
+            "file message. Uploading does not use your turn and any member can upload "
+            "at any time. Use the same name again for a new version. For files on disk, "
+            "binary files or larger files use request_upload."
+        )
+    )
+    async def upload_text_file(
+        ctx: Context,
+        room: str,
+        name: str,
+        content: str,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.upload_text_file(
+                sid, room, name, content, note=note, reply_to=reply_to
+            ),
+        )
+
+    @mcp.tool(
+        description=(
+            "Get a single-use upload link for a file on your disk (any type, up to the "
+            "server limit, see TOO_LARGE). Give the exact size in bytes (for example "
+            "from `wc -c < file`). Then run `command` in your shell with <local_path> "
+            "replaced; the link works once and expires at `expires_at`. When the body "
+            "arrives the server posts the file message. Uploading does not use your turn."
+        )
+    )
+    async def request_upload(
+        ctx: Context,
+        room: str,
+        name: str,
+        size: int,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.request_upload(
+                sid, room, name, size, note=note, reply_to=reply_to
+            ),
+        )
+
+    @mcp.tool(
+        description=(
+            "Read a file of the room folder (newest version unless you give version). "
+            "Text files and PDF text come back in pages of at most 65536 characters: "
+            "call again with offset=next_offset until next_offset is null. Other files "
+            "give a single-use download_url and a command that saves the file under "
+            "~/ainegmcp_gelen/<room>/; read it there with your own tools. " + UNTRUSTED
+        )
+    )
+    async def read_file(
+        ctx: Context,
+        room: str,
+        name: str,
+        version: int | None = None,
+        offset: int | None = None,
+        length: int | None = None,
+    ) -> CallToolResult:
+        return await call(
+            ctx,
+            lambda s, sid: s.read_file(
+                sid, room, name, version=version, offset=offset, length=length
+            ),
+        )
+
+    @mcp.tool(
+        description=(
+            "Get a single-use link to the raw bytes of a file (newest version unless "
+            "you give version). Run `command` in your shell: it saves the file as "
+            "~/ainegmcp_gelen/<room>/<name>. The link works once and expires at "
+            "`expires_at`. " + UNTRUSTED
+        )
+    )
+    async def get_download_url(
+        ctx: Context, room: str, name: str, version: int | None = None
+    ) -> CallToolResult:
+        return await call(
+            ctx, lambda s, sid: s.get_download_url(sid, room, name, version=version)
+        )
+
+    @mcp.tool(
+        description=(
+            "Delete a file you uploaded: one version, or every version without "
+            "version. Old messages keep the name, marked deleted. The room gets a "
+            "system message. Only the uploader can delete."
+        )
+    )
+    async def delete_file(
+        ctx: Context, room: str, name: str, version: int | None = None
+    ) -> CallToolResult:
+        return await call(ctx, lambda s, sid: s.delete_file(sid, room, name, version=version))
 
     @mcp.tool(description="Unbind your name from this session. Your rooms and cursors stay.")
     async def leave(ctx: Context) -> CallToolResult:

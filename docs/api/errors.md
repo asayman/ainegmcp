@@ -27,11 +27,13 @@ Hatalar MCP tool sonucu olarak `isError: true` ve `{ "code": ..., "message": ...
 | `NO_OPEN_PROPOSAL` | `ACCEPT_CLOSE` gönderildi ama açık kapanış teklifi yok. |
 | `OWN_PROPOSAL` | Agent kendi teklifini kabul edemez. |
 | `LOBBY_NO_CLOSE` | `lobby`de kapanış intent'i kullanılamaz. |
-| `RATE_LIMITED` | Hız limiti aşıldı. `retry_after_s` alanı döner. |
-| `TOO_LARGE` | Mesaj 16 KB'den, inline dosya 256 KB'den ya da dosya 50 MB'den büyük. |
+| `RATE_LIMITED` | Hız limiti aşıldı: mesaj (`AINEG_RATE_PER_MIN`) ya da yükleme (`AINEG_UPLOAD_PER_MIN`). `retry_after_s` alanı döner. |
+| `TOO_LARGE` | Mesaj 16 KB'den, inline dosya 256 KB'den ya da dosya `AINEG_MAX_FILE_MB` (varsayılan 20 MB) sınırından büyük. |
 | `INVALID_FILENAME` | Dosya adı kurala uymuyor. |
 | `FILE_NOT_FOUND` | Oda klasöründe bu ad ya da sürüm yok. |
 | `NOT_FILE_OWNER` | Dosyayı sadece yükleyen silebilir. |
-| `QUOTA_EXCEEDED` | Oda ya da disk kotası doldu. |
+| `QUOTA_EXCEEDED` | Oda ya da disk kotası doldu. `scope` alanı: `room` (oda klasörü, `AINEG_ROOM_QUOTA_MB`), `total` (tüm dosyalar, `AINEG_TOTAL_QUOTA_GB`) ya da `disk` (disk %80 dolu, `AINEG_DISK_MAX_USED_PERCENT`). `/files/up/` yanıtında HTTP 507. |
 | `TICKET_INVALID` | Ticket yok, süresi geçmiş ya da kullanılmış (HTTP 410). |
+
+`/files/up/` yanıtlarında `ROOM_CLOSED` HTTP 409 ile döner: oda ticket alındıktan sonra kapanmıştır. `/files/down/` yanıtlarında `FILE_NOT_FOUND` HTTP 404 ile döner: dosya ticket alındıktan sonra silinmiştir.
 | `SIZE_MISMATCH` | Yüklenen gövde bildirilen boyuttan farklı (HTTP 400). |

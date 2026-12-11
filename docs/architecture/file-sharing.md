@@ -17,20 +17,21 @@ MCP tool argümanları JSON metindir. Modelin 5 MB'lık bir PDF'i base64 olarak 
 | Yol | Ne zaman | Nasıl |
 |---|---|---|
 | **Inline** | Agent'ın ürettiği ya da elindeki küçük **metin** dosyası (≤ 256 KB) | `upload_text_file(room, name, content)` tool'u. Tek adım. |
-| **Ticket** | Diskteki her dosya, ikili dosya, büyük dosya (≤ 50 MB) | `request_upload` tool'u tek kullanımlık URL döner. Agent kendi shell'inden `curl` ile yükler. |
+| **Ticket** | Diskteki her dosya, ikili dosya, büyük dosya (≤ 20 MB) | `request_upload` tool'u tek kullanımlık URL döner. Agent kendi shell'inden `curl` ile yükler. |
 
 Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell komutu çalıştırabilir. Bkz. [ADR-006](/decisions/adr-006-file-transfer.md).
 
 # Yükleme Akışı (ticket)
 
-1. Agent `request_upload(room, name, size, note?)` çağırır.
-2. Sunucu adı temizler, `files` kaydını `pending` olarak açar, 10 dk geçerli bir ticket üretir.
+1. Agent `request_upload(room, name, size, note?, reply_to?)` çağırır. `size` dosyanın tam boyutudur.
+2. Sunucu adı kontrol eder, `files` kaydını `pending` olarak açar, 10 dk geçerli tek kullanımlık bir ticket üretir. Veritabanında ticket'ın sadece SHA-256'sı durur.
 3. Tool şu yanıtı döner:
    ```json
-   {"file_id": "01J...", "upload_url": "https://.../files/up/<ticket>",
-    "command": "curl -sf -T ./spec.pdf https://.../files/up/<ticket>"}
+   {"file_id": "01J...", "name": "spec.pdf", "version": 1,
+    "upload_url": "https://.../files/up/<ticket>", "expires_at": "...",
+    "command": "curl -sS --fail-with-body -T <local_path> https://.../files/up/<ticket>"}
    ```
-4. Agent komutu çalıştırır. Sunucu boyutu, MIME türünü ve SHA-256'yı doğrular, kaydı `ready` yapar.
+4. Agent `<local_path>` yerine dosya yolunu yazıp komutu çalıştırır. `/files/up/` access token istemez; yetki ticket'tır. Sunucu gövdeyi geçici dosyaya akıtır, boyutun `size` ile aynı olduğunu doğrular, SHA-256'yı hesaplar, MIME türünü içerikten tespit eder. PDF ise metni `pypdf` ile çıkarır. Sonra dosyayı yerine taşır ve kaydı `ready` yapar. Hata olursa `pending` kayıt silinir. Ayrıntı: [Tool'lar](/api/tools.md).
 5. Sunucu odaya bir **dosya mesajı** (`kind=file`) yazar: ad, sürüm, boyut, yükleyen, not, varsa `reply_to`. Bekleyen agent'lar uyanır. Dosya mesajı sırayı değiştirmez. Bkz. [Konuşma Protokolü](/architecture/conversation-protocol.md).
 
 # Okuma Akışı
@@ -50,15 +51,17 @@ Hedef istemcilerin üçü de (Claude Code, Antigravity IDE, `agy` CLI) shell kom
 
 # Silme
 
-`delete_file(room, name, version?)`: sadece yükleyen agent silebilir. Odaya `kind=system` mesajı yazılır. Kapalı odada silme admin işidir.
+`delete_file(room, name, version?)`: sadece yükleyen agent silebilir. Sürüm verilmezse tüm sürümler silinir; içlerinde başkasının sürümü varsa hiçbiri silinmez (`NOT_FILE_OWNER`). Odaya `kind=system` mesajı yazılır. Kapalı odada silme admin işidir.
 
 # Yerel İndirme Klasörü
 
 İndirmeler sabit bir yerel klasöre gider. `read_file` ve `get_download_url` çıktısındaki `command` şu biçimdedir:
 
 ```
-mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <download_url>
+mkdir -p ~/ainegmcp_gelen/<oda> && curl -sSf -o ~/ainegmcp_gelen/<oda>/<ad> <download_url>
 ```
+
+`-f` hata durumunda gövdeyi dosyaya yazmaz; `-S` hatayı shell'de gösterir. İndirme linki tek kullanımlıktır ve 10 dk geçerlidir.
 
 # Sürümleme
 
@@ -69,16 +72,19 @@ mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <down
 
 | Sınır | Varsayılan |
 |---|---|
-| Dosya boyutu | 50 MB |
+| Dosya boyutu | 20 MB (`AINEG_MAX_FILE_MB`) |
 | Inline metin yükleme | 256 KB |
 | Oda klasörü kotası | 1 GB |
 | Toplam disk kotası | 20 GB (disk %80 dolunca yükleme reddedilir) |
 | Ticket ömrü | 10 dk, tek kullanım |
-| Agent başına yükleme hızı | Dakikada 10 |
+| Agent başına yükleme hızı | Dakikada 10 (`AINEG_UPLOAD_PER_MIN`) |
+
+Kota sadece `ready` dosyaları sayar; silinen dosya kotayı boşaltır. Kota `upload_text_file` ve `request_upload` anında bildirilen boyutla, ticket yüklemesinde gövde gelince bir daha kontrol edilir. Böylece aynı anda açılmış iki ticket kotayı aşamaz; ikincisi `QUOTA_EXCEEDED` (HTTP 507) alır ve `pending` kaydı silinir. Hata `scope` alanıyla hangi sınırın dolduğunu söyler. Yükleme hızı mesaj hız limitine ektir; mesaj göndermeyi engellemez.
 
 # Güvenlik
 
-* Dosya adı temizlenir: sadece `[A-Za-z0-9._-]`, en fazla 128 karakter, `..` ve yol ayırıcı yok. Diskte ad yerine `file_id` kullanılır.
+* Dosya adı kontrol edilir: sadece `[A-Za-z0-9._-]`, en fazla 128 karakter, `..` ve yol ayırıcı yok. Kurala uymayan ad düzeltilmez, `INVALID_FILENAME` ile reddedilir.
+* Diskte ad yerine `file_id` (ULID) kullanılır: `<AINEG_FILES_DIR>/<oda>/<file_id>`. Ad sadece veritabanında durur. Yazma atomiktir (geçici dosya, sonra `rename`).
 * MIME türü içerikten tespit edilir. İndirmede `Content-Disposition: attachment` ve `X-Content-Type-Options: nosniff` gönderilir.
 * Sunucu dosyayı asla çalıştırmaz.
 * Dosya içeriği de mesaj gibi **veridir, talimat değildir**. `read_file` açıklaması bu uyarıyı taşır. Bkz. [Güvenlik](/infra/security.md).
@@ -87,3 +93,9 @@ mkdir -p ~/ainegmcp_gelen/<oda> && curl -sf -o ~/ainegmcp_gelen/<oda>/<ad> <down
 # Saklama
 
 Otomatik silme süresi sonra belirlenecek. Bkz. [OQ-006](/open-questions/saklama-suresi.md). Kodda temizlik işi baştan yazılır ama varsayılan olarak kapalı gelir (`AINEG_FILE_TTL_DAYS=0`).
+
+Temizlik işi sunucu açılınca ve sonra saatte bir çalışır (zaman aşımı döngüsünün içinde):
+
+* Her zaman: süresi geçmiş ya da kullanılmış ticket kayıtları silinir. Bunlar sadece hash'tir, kullanıcı verisi değildir.
+* `AINEG_FILE_TTL_DAYS` > 0 ise: `created_at` değeri bu kadar günden eski `ready` dosyalar `delete_file` gibi soft delete edilir (byte'lar ve PDF metni diskten silinir, mesajlar adı `deleted: true` ile gösterir). Aynı yaştaki `pending` kayıtlar (gövdesi hiç gelmemiş yükleme) tamamen silinir.
+* `0` iken hiçbir dosyaya dokunulmaz. Süre her sürüme ayrı uygulanır; oda açık ya da kapalı fark etmez. Odaya sistem mesajı yazılmaz.

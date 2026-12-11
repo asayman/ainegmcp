@@ -3,6 +3,7 @@
 * [Yol Haritası](roadmap.md) - Fazlar, çıktılar ve bitiş ölçütleri.
 * [Faz 1 İş Listesi](phase-1-tasks.md) - MVP'nin kodlama görevleri.
 * [Faz 2 İş Listesi](phase-2-tasks.md) - Üç agent sıra kuralı ve çok üyeli kapanış görevleri.
+* [Faz 3 İş Listesi](phase-3-tasks.md) - Dosya paylaşımı görevleri.
 * [Test Senaryoları](test-scenarios.md) - Mesaj ve dosya kabul testleri.
 * [Kapanış Denemeleri](closing-experiments.md) - Kapanış protokolünü iki agent ile ayarlama planı.
 * [Kapanış Sonuçları](closing-results.md) - Kapanış denemelerinin sonuç satırları.

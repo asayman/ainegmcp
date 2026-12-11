@@ -19,20 +19,35 @@ nobody touches still closes.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import re
+import secrets
+import shutil
 import time
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import AsyncIterable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
+
+from ulid import ULID
 
 from ainegmcp import db, protocol
 from ainegmcp.config import Settings
 from ainegmcp.db import Conn, Database
 from ainegmcp.errors import ServiceError
+from ainegmcp.files import (
+    FileStore,
+    check_filename,
+    detect_mime,
+    detect_mime_file,
+    is_text_mime,
+    pdf_text,
+    sha256_hex,
+)
 from ainegmcp.hub import Hub
 from ainegmcp.protocol import INTENTS, ProtocolSettings
 
@@ -46,6 +61,11 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 MAX_TEXT_BYTES = 16 * 1024
 MAX_SUMMARY_BYTES = 8 * 1024
 MAX_ABOUT_CHARS = 280
+MAX_NOTE_CHARS = 280
+MAX_INLINE_FILE_BYTES = 256 * 1024
+MAX_ATTACHMENTS = 10  # file names on one message
+MAX_READ_CHARS = 64 * 1024  # one read_file page
+DOWNLOAD_DIR = "ainegmcp_gelen"  # local folder in the download command, under ~
 MIN_MAX_TURNS, MAX_MAX_TURNS = 2, 200
 MAX_ROOM_MEMBERS = 3  # Phase 2 limit, creator included (ADR-011)
 WAIT_LIMIT_DEFAULT, WAIT_LIMIT_MAX = 20, 50
@@ -55,6 +75,7 @@ NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_
 ONLINE_S = 60  # list_agents reports `online` within this window
 RATE_WINDOW_S = 60.0
 SWEEP_INTERVAL_S = 5.0
+CLEANUP_INTERVAL_S = 3600.0  # the file cleanup job runs this often inside the sweeper
 
 
 def invite_channel(agent: str) -> str:
@@ -70,6 +91,13 @@ class Limits:
     default_max_turns: int = 50
     rate_per_min: int = 20
     wait_max_s: int = 60
+    max_file_bytes: int = 20 * 1024 * 1024
+    ticket_ttl_s: int = 600
+    room_quota_bytes: int = 1024 * 1024 * 1024
+    total_quota_bytes: int = 20 * 1024**3
+    disk_max_used: float = 0.80  # share of the disk that may be in use after an upload
+    upload_per_min: int = 10
+    file_ttl_days: int = 0  # 0: files are never deleted by the cleanup job (OQ-006)
     protocol: ProtocolSettings = ProtocolSettings()
 
     @classmethod
@@ -78,6 +106,13 @@ class Limits:
             default_max_turns=settings.default_max_turns,
             rate_per_min=settings.rate_per_min,
             wait_max_s=settings.wait_max_s,
+            max_file_bytes=settings.max_file_mb * 1024 * 1024,
+            ticket_ttl_s=settings.ticket_ttl_s,
+            room_quota_bytes=settings.room_quota_mb * 1024 * 1024,
+            total_quota_bytes=settings.total_quota_gb * 1024**3,
+            disk_max_used=settings.disk_max_used_percent / 100,
+            upload_per_min=settings.upload_per_min,
+            file_ttl_days=settings.file_ttl_days,
             protocol=ProtocolSettings(
                 turn_timeout_s=settings.turn_timeout_s,
                 idle_timeout_s=settings.idle_timeout_s,
@@ -119,13 +154,48 @@ def _age_s(timestamp: str) -> float:
     return (datetime.now(UTC) - then).total_seconds()
 
 
+DiskUsage = Callable[[Path], tuple[int, int]]  # (total, used) bytes of the disk
+
+
+def _disk_usage(path: Path) -> tuple[int, int]:
+    """Total and used bytes of the disk that holds `path` (or its nearest parent)."""
+    path = Path(path)
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    usage = shutil.disk_usage(path)
+    return usage.total, usage.used
+
+
 def _clamp(value: int | None, default: int, low: int, high: int) -> int:
     if value is None:
         return default
     return max(low, min(high, int(value)))
 
 
-def _message_dict(m: db.Message) -> dict[str, Any]:
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _size_mismatch(expected: int, got: int) -> ServiceError:
+    return ServiceError(
+        "SIZE_MISMATCH",
+        f"The body has {got} bytes or more, request_upload said {expected}.",
+        expected=expected,
+    )
+
+
+def _file_ref(f: db.FileRecord | None) -> dict[str, Any] | None:
+    if f is None:
+        return None
+    out: dict[str, Any] = {"name": f.name, "version": f.version, "size": f.size}
+    if f.status == "deleted":
+        out["deleted"] = True
+    return out
+
+
+def _message_dict(
+    m: db.Message, files: Mapping[str, db.FileRecord] | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {
         "room": m.room,
         "seq": m.seq,
@@ -142,10 +212,24 @@ def _message_dict(m: db.Message) -> dict[str, Any]:
         if m.summary is not None:
             out["summary"] = m.summary
     if m.attachments:
-        out["attachments"] = m.attachments  # resolved to name/version in Phase 3
+        found = files or {}
+        out["attachments"] = [_file_ref(found.get(i)) or {"id": i} for i in m.attachments]
     if m.file_id is not None:
-        out["file"] = {"id": m.file_id}  # resolved to name/version/size in Phase 3
+        out["file"] = _file_ref((files or {}).get(m.file_id)) or {"id": m.file_id}
     return out
+
+
+async def _message_files(c: Conn, msgs: list[db.Message]) -> dict[str, db.FileRecord]:
+    """Files the messages point at: file messages and attachments."""
+    ids = [m.file_id for m in msgs if m.file_id is not None]
+    ids += [i for m in msgs for i in m.attachments or ()]
+    return await db.files_by_ids(c, ids)
+
+
+async def _messages_out(c: Conn, msgs: list[db.Message]) -> list[dict[str, Any]]:
+    """Message dicts with files and attachments resolved to name, version and size."""
+    files = await _message_files(c, msgs)
+    return [_message_dict(m, files) for m in msgs]
 
 
 class Service:
@@ -156,11 +240,20 @@ class Service:
         limits: Limits | None = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        files: FileStore | None = None,
+        public_url: str = "http://localhost:8000",
+        disk_usage: DiskUsage = _disk_usage,
     ) -> None:
         self.db = database
         self.hub = hub
+        self.files = files
+        self.public_url = public_url.rstrip("/")
         self.limits = limits or Limits()
         self._rate = RateLimiter(self.limits.rate_per_min, clock)
+        self._uploads = RateLimiter(self.limits.upload_per_min, clock)
+        self._disk_usage = disk_usage
+        self._clock = clock
+        self._last_cleanup: float | None = None
         self._waiting: Counter[str] = Counter()
 
     async def start(self) -> None:
@@ -260,13 +353,52 @@ class Service:
             await self.hub.notify(name)
         return changed
 
+    async def cleanup(self) -> dict[str, int]:
+        """The file cleanup job (file-sharing.md, Saklama).
+
+        Always: drop expired and used tickets (hashes only, no user data).
+        With `file_ttl_days` > 0: ready files older than that are soft
+        deleted (bytes removed, messages keep the name), and pending files
+        older than that, whose upload never came, are removed. With 0 no
+        file is touched. Returns the counts.
+        """
+        ttl = self.limits.file_ttl_days
+        expired: list[db.FileRecord] = []
+        pending = 0
+        async with self.db.transaction() as c:
+            if ttl > 0:
+                cutoff = db.stamp(datetime.now(UTC) - timedelta(days=ttl))
+                for f in await db.files_created_before(c, cutoff):
+                    if f.status == "pending":
+                        pending += await db.discard_pending_file(c, f.id)
+                    else:
+                        await db.mark_file_deleted(c, f.id)
+                        expired.append(f)
+            tickets = await db.delete_expired_tickets(c)
+        if expired:
+            store = self._store()
+            for f in expired:  # after commit, like delete_file
+                await asyncio.to_thread(store.delete, f.room, f.id)
+            log.info("cleanup: %d files older than %d days deleted", len(expired), ttl)
+        return {"files": len(expired), "pending": pending, "tickets": tickets}
+
     async def run_sweeper(self, interval_s: float = SWEEP_INTERVAL_S) -> None:
-        """Call `sweep()` forever. The app starts it as a task and cancels it on exit."""
+        """Call `sweep()` forever, and `cleanup()` once an hour (first run at start).
+
+        The app starts it as a task and cancels it on exit.
+        """
         while True:
             try:
                 await self.sweep()
             except Exception:  # keep sweeping; one bad round must not stop timeouts
                 log.exception("sweep failed")
+            now = self._clock()
+            if self._last_cleanup is None or now - self._last_cleanup >= CLEANUP_INTERVAL_S:
+                self._last_cleanup = now
+                try:
+                    await self.cleanup()
+                except Exception:
+                    log.exception("file cleanup failed")
             await asyncio.sleep(interval_s)
 
     @staticmethod
@@ -545,6 +677,7 @@ class Service:
         summary: str | None = None,
         reply_to: int | None = None,
         to: str | None = None,
+        attachments: list[str] | None = None,
     ) -> dict[str, Any]:
         if intent not in INTENTS:
             raise ServiceError("INVALID_ARGUMENT", f"intent must be one of {sorted(INTENTS)}.")
@@ -557,6 +690,13 @@ class Service:
             )
         if summary is not None and len(summary.encode("utf-8")) > MAX_SUMMARY_BYTES:
             raise ServiceError("TOO_LARGE", "summary is over 8 KB.", limit=MAX_SUMMARY_BYTES)
+        names = list(dict.fromkeys(attachments or ()))  # keep order, drop repeats
+        if len(names) > MAX_ATTACHMENTS:
+            raise ServiceError(
+                "INVALID_ARGUMENT", f"At most {MAX_ATTACHMENTS} attachments on one message."
+            )
+        for name in names:
+            check_filename(name)
 
         await self._settle(session_id, room)
         async with self.db.transaction() as c:
@@ -577,6 +717,12 @@ class Service:
             protocol.check_send(found, agent.name, intent, proposal, to=to, members=members)
             if reply_to is not None and await db.get_message(c, room, reply_to) is None:
                 raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
+            attached: list[str] = []
+            for name in names:  # each name binds to its newest version now
+                f = await db.find_file(c, room, name)
+                if f is None:
+                    raise ServiceError("FILE_NOT_FOUND", f"No file {name!r} in {room!r}.")
+                attached.append(f.id)
             retry = self._rate.retry_after(agent.name)
             if retry is not None:
                 raise ServiceError(
@@ -592,6 +738,7 @@ class Service:
                 summary=summary,
                 reply_to=reply_to,
                 to_agent=to,
+                attachments=attached or None,
             )
             turns = await db.count_turns(c, room)
             t = protocol.after_send(
@@ -641,7 +788,455 @@ class Service:
             agent = await self._current(c, session_id)
             await self._member_room(c, room, agent.name)
             msgs = await db.recent_messages(c, room, limit=limit, before_seq=before_seq)
-        return {"room": room, "messages": [_message_dict(m) for m in msgs]}
+            out = await _messages_out(c, msgs)
+        return {"room": room, "messages": out}
+
+    # --- files --------------------------------------------------------------
+
+    async def list_files(self, session_id: str, room: str) -> list[dict[str, Any]]:
+        """The room folder: the newest ready version of each name, by name."""
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            await self._member_room(c, room, agent.name)
+            records = await db.list_files(c, room)
+        newest: dict[str, db.FileRecord] = {}
+        versions: Counter[str] = Counter()
+        for f in records:  # ordered by name, then version
+            newest[f.name] = f
+            versions[f.name] += 1
+        return [
+            {
+                "name": f.name,
+                "version": f.version,
+                "versions": versions[f.name],
+                "size": f.size,
+                "mime": f.mime,
+                "uploader": f.uploader,
+                "note": f.note,
+                "created_at": f.created_at,
+            }
+            for f in newest.values()
+        ]
+
+    def _store(self) -> FileStore:
+        if self.files is None:
+            raise RuntimeError("the service has no file store")
+        return self.files
+
+    async def upload_text_file(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        content: str,
+        *,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> dict[str, Any]:
+        """Store a small text file and post a file message (file-sharing.md).
+
+        A file message does not use the turn: any member can upload at any
+        time, the turn holder stays the same, and waiting agents wake up.
+        """
+        check_filename(name)
+        data = content.encode("utf-8")
+        if len(data) > MAX_INLINE_FILE_BYTES:
+            raise ServiceError(
+                "TOO_LARGE",
+                "content is over 256 KB. Use request_upload for larger files.",
+                limit=MAX_INLINE_FILE_BYTES,
+            )
+        mime = detect_mime(data)
+        if not is_text_mime(mime):
+            mime = "text/plain"
+        store = self._store()
+
+        await self._settle(session_id, room)
+        file_id = str(ULID())
+        written = False
+        try:
+            async with self.db.transaction() as c:
+                uploader = await self._file_target(c, session_id, room, note, reply_to)
+                await self._check_quota(c, room, len(data))
+                f = await db.create_file(c, file_id, room, name, uploader=uploader, note=note)
+                await asyncio.to_thread(store.write, room, file_id, data)
+                written = True
+                f = await db.mark_file_ready(
+                    c, file_id, size=len(data), sha256=sha256_hex(data), mime=mime
+                )
+                msg = await db.append_message(
+                    c,
+                    room,
+                    sender=uploader,
+                    kind="file",
+                    text=note or "",
+                    file_id=file_id,
+                    reply_to=reply_to,
+                )
+        except BaseException:
+            if written:  # the transaction rolled back; do not keep orphan bytes
+                store.delete(room, file_id)
+            raise
+
+        self._rate.record(uploader)
+        self._uploads.record(uploader)
+        await self.hub.notify(room)
+        return {
+            "file_id": f.id,
+            "name": f.name,
+            "version": f.version,
+            "size": f.size,
+            "seq": msg.seq,
+        }
+
+    async def _file_target(
+        self,
+        c: Conn,
+        session_id: str,
+        room: str,
+        note: str | None,
+        reply_to: int | None,
+    ) -> str:
+        """Checks shared by both upload paths. Returns the uploader's name."""
+        if note is not None and len(note) > MAX_NOTE_CHARS:
+            raise ServiceError("INVALID_ARGUMENT", f"note is longer than {MAX_NOTE_CHARS}.")
+        agent = await self._current(c, session_id)
+        found = await self._member_room(c, room, agent.name)
+        if found.status != "open":
+            raise ServiceError(
+                "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+            )
+        if reply_to is not None and await db.get_message(c, room, reply_to) is None:
+            raise ServiceError("INVALID_ARGUMENT", f"No message with seq {reply_to} in {room!r}.")
+        retry = self._rate.retry_after(agent.name)
+        if retry is not None:
+            raise ServiceError(
+                "RATE_LIMITED", "Too many messages. Wait and retry.", retry_after_s=retry
+            )
+        retry = self._uploads.retry_after(agent.name)
+        if retry is not None:
+            raise ServiceError(
+                "RATE_LIMITED",
+                f"At most {self.limits.upload_per_min} uploads a minute. Wait and retry.",
+                retry_after_s=retry,
+            )
+        return agent.name
+
+    async def _check_quota(
+        self, c: Conn, room: str, size: int, *, on_disk: bool = False
+    ) -> None:
+        """Refuse `size` more bytes if the room, the server or the disk is full.
+
+        Counts ready files only; a pending upload is checked again when its
+        body arrives. `on_disk`: the bytes are already in a temporary file, so
+        the disk check does not add them twice.
+        """
+        limits = self.limits
+        used = await db.room_usage_bytes(c, room)
+        if used + size > limits.room_quota_bytes:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The room folder is full. Delete old files first.",
+                scope="room", limit=limits.room_quota_bytes, used=used,
+            )
+        used = await db.total_usage_bytes(c)
+        if used + size > limits.total_quota_bytes:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The server file store is full.",
+                scope="total", limit=limits.total_quota_bytes, used=used,
+            )
+        root = self._store().root
+        total, disk_used = await asyncio.to_thread(self._disk_usage, root)
+        extra = 0 if on_disk else size
+        if total > 0 and disk_used + extra > total * limits.disk_max_used:
+            raise ServiceError(
+                "QUOTA_EXCEEDED", "The server disk is almost full.",
+                scope="disk", limit_percent=round(limits.disk_max_used * 100),
+            )
+
+    async def request_upload(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        size: int,
+        *,
+        note: str | None = None,
+        reply_to: int | None = None,
+    ) -> dict[str, Any]:
+        """Open a pending file and a single-use upload ticket (ADR-006).
+
+        The agent sends the bytes with `curl -T` to `upload_url`; the ticket
+        is the only credential that route takes.
+        """
+        check_filename(name)
+        limit = self.limits.max_file_bytes
+        if size < 0:
+            raise ServiceError("INVALID_ARGUMENT", "size must be 0 or more bytes.")
+        if size > limit:
+            raise ServiceError(
+                "TOO_LARGE", f"size is over {limit // (1024 * 1024)} MB.", limit=limit
+            )
+        self._store()
+        await self._settle(session_id, room)
+        token = secrets.token_urlsafe(32)
+        expires_at = db.stamp(datetime.now(UTC) + timedelta(seconds=self.limits.ticket_ttl_s))
+        async with self.db.transaction() as c:
+            uploader = await self._file_target(c, session_id, room, note, reply_to)
+            await self._check_quota(c, room, size)
+            f = await db.create_file(c, str(ULID()), room, name, uploader=uploader, note=note)
+            await db.create_ticket(
+                c,
+                _token_hash(token),
+                kind="upload",
+                file_id=f.id,
+                agent=uploader,
+                expires_at=expires_at,
+                max_size=size,
+                reply_to=reply_to,
+            )
+        self._rate.record(uploader)
+        self._uploads.record(uploader)
+        url = f"{self.public_url}/files/up/{token}"
+        return {
+            "file_id": f.id,
+            "name": f.name,
+            "version": f.version,
+            "upload_url": url,
+            "expires_at": expires_at,
+            "command": f"curl -sS --fail-with-body -T <local_path> {url}",
+        }
+
+    async def receive_upload(
+        self, token: str, body: AsyncIterable[bytes], content_length: int | None = None
+    ) -> dict[str, Any]:
+        """Take the bytes for an upload ticket, then post the file message.
+
+        The ticket is used up on the first request, whatever the outcome. On
+        any error the pending file is removed, so its version is free again.
+        """
+        store = self._store()
+        async with self.db.transaction() as c:
+            ticket = await db.use_ticket(c, _token_hash(token), "upload")
+            f = await db.get_file(c, ticket.file_id) if ticket else None
+        if ticket is None or f is None or f.status != "pending":
+            raise ServiceError("TICKET_INVALID", "The upload link is unknown, used or expired.")
+        expected = ticket.max_size or 0
+
+        tmp: Path | None = None
+        final: Path | None = None
+        try:
+            if content_length is not None and content_length != expected:
+                raise _size_mismatch(expected, content_length)
+            tmp = store.new_temp(f.room)
+            hasher = hashlib.sha256()
+            total = 0
+            with tmp.open("wb") as out:
+                async for chunk in body:
+                    total += len(chunk)
+                    if total > expected:
+                        raise _size_mismatch(expected, total)
+                    hasher.update(chunk)
+                    out.write(chunk)
+            if total != expected:
+                raise _size_mismatch(expected, total)
+            mime = await asyncio.to_thread(detect_mime_file, tmp)
+            text = await asyncio.to_thread(pdf_text, tmp) if mime == "application/pdf" else None
+            text_name = (
+                await asyncio.to_thread(store.write_text, f.room, f.id, text)
+                if text is not None
+                else None
+            )
+
+            async with self.db.transaction() as c:
+                room = await db.get_room(c, f.room)
+                assert room is not None
+                if room.status != "open":
+                    raise ServiceError(
+                        "ROOM_CLOSED", "The room closed before the upload finished.",
+                        closed_reason=room.closed_reason,
+                    )
+                await self._check_quota(c, f.room, total, on_disk=True)
+                final = store.commit(tmp, f.room, f.id)
+                tmp = None
+                f = await db.mark_file_ready(
+                    c, f.id, size=total, sha256=hasher.hexdigest(), mime=mime,
+                    text_cache=text_name,
+                )
+                msg = await db.append_message(
+                    c,
+                    f.room,
+                    sender=f.uploader,
+                    kind="file",
+                    text=f.note or "",
+                    file_id=f.id,
+                    reply_to=ticket.reply_to,
+                )
+        except BaseException:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+            if final is not None:
+                final.unlink(missing_ok=True)
+            store.text_path(f.room, f.id).unlink(missing_ok=True)
+            async with self.db.transaction() as c:
+                await db.discard_pending_file(c, f.id)
+            raise
+
+        await self.hub.notify(f.room)
+        return {
+            "file_id": f.id,
+            "room": f.room,
+            "name": f.name,
+            "version": f.version,
+            "size": f.size,
+            "mime": f.mime,
+            "sha256": f.sha256,
+            "seq": msg.seq,
+            "pdf_text": text is not None,
+        }
+
+    async def _readable_file(
+        self, c: Conn, session_id: str, room: str, name: str, version: int | None
+    ) -> tuple[str, db.FileRecord]:
+        """A ready file of a room the caller is in. Returns (agent, file)."""
+        agent = await self._current(c, session_id)
+        await self._member_room(c, room, agent.name)
+        check_filename(name)
+        f = await db.find_file(c, room, name, version)
+        if f is None:
+            which = f"version {version} of {name!r}" if version is not None else repr(name)
+            raise ServiceError("FILE_NOT_FOUND", f"No file {which} in {room!r}.")
+        return agent.name, f
+
+    async def _download_link(self, c: Conn, agent: str, f: db.FileRecord) -> dict[str, Any]:
+        """A single-use download ticket and the shell line that saves the file."""
+        token = secrets.token_urlsafe(32)
+        expires_at = db.stamp(datetime.now(UTC) + timedelta(seconds=self.limits.ticket_ttl_s))
+        await db.create_ticket(
+            c, _token_hash(token), kind="download", file_id=f.id, agent=agent,
+            expires_at=expires_at,
+        )
+        url = f"{self.public_url}/files/down/{token}"
+        folder = f"~/{DOWNLOAD_DIR}/{f.room}"
+        return {
+            "download_url": url,
+            "expires_at": expires_at,
+            "command": f"mkdir -p {folder} && curl -sSf -o {folder}/{f.name} {url}",
+        }
+
+    async def read_file(
+        self,
+        session_id: str,
+        room: str,
+        name: str,
+        *,
+        version: int | None = None,
+        offset: int | None = None,
+        length: int | None = None,
+    ) -> dict[str, Any]:
+        """Text of a file, in pages of at most 64 K characters (file-sharing.md).
+
+        Text files are read as UTF-8, PDFs through the text extracted on
+        upload. Any other file (or a PDF without text) gives a download link.
+        """
+        start = 0 if offset is None else int(offset)
+        if start < 0:
+            raise ServiceError("INVALID_ARGUMENT", "offset must be 0 or more.")
+        if length is not None and length < 1:
+            raise ServiceError("INVALID_ARGUMENT", "length must be 1 or more.")
+        size = _clamp(length, MAX_READ_CHARS, 1, MAX_READ_CHARS)
+        store = self._store()
+        async with self.db.transaction() as c:
+            agent, f = await self._readable_file(c, session_id, room, name, version)
+            mime = f.mime or "application/octet-stream"
+            head = {"name": f.name, "version": f.version, "mime": mime}
+            if not is_text_mime(mime) and f.text_cache is None:
+                return head | await self._download_link(c, agent, f)
+        try:
+            if f.text_cache is not None:
+                text = await asyncio.to_thread(store.read_text, f.room, f.id)
+            else:
+                data = await asyncio.to_thread(store.read, f.room, f.id)
+                text = data.decode("utf-8", errors="replace")
+        except FileNotFoundError:  # deleted between the lookup and the read
+            raise ServiceError("FILE_NOT_FOUND", f"No file {name!r} in {room!r}.") from None
+        end = min(start + size, len(text))
+        return head | {
+            "content": text[start:end],
+            "offset": start,
+            "next_offset": end if end < len(text) else None,
+            "total": len(text),
+        }
+
+    async def get_download_url(
+        self, session_id: str, room: str, name: str, *, version: int | None = None
+    ) -> dict[str, Any]:
+        """A single-use link to the raw bytes of any file."""
+        self._store()
+        async with self.db.transaction() as c:
+            agent, f = await self._readable_file(c, session_id, room, name, version)
+            link = await self._download_link(c, agent, f)
+        return {"name": f.name, "version": f.version, "size": f.size} | link
+
+    async def delete_file(
+        self, session_id: str, room: str, name: str, *, version: int | None = None
+    ) -> dict[str, Any]:
+        """Soft delete one version, or every version, of a file (uploader only).
+
+        The rows stay as `deleted`, so old messages still show the name; the
+        bytes go. A system message tells the room. Deleting in a closed room
+        is an admin job (file-sharing.md).
+        """
+        check_filename(name)
+        store = self._store()
+        await self._settle(session_id, room)
+        async with self.db.transaction() as c:
+            agent = await self._current(c, session_id)
+            found = await self._member_room(c, room, agent.name)
+            if found.status != "open":
+                raise ServiceError(
+                    "ROOM_CLOSED", "The room is closed.", closed_reason=found.closed_reason
+                )
+            if version is None:
+                targets = await db.file_versions(c, room, name)
+            else:
+                one = await db.find_file(c, room, name, version)
+                targets = [one] if one is not None else []
+            if not targets:
+                which = f"version {version} of {name!r}" if version is not None else repr(name)
+                raise ServiceError("FILE_NOT_FOUND", f"No file {which} in {room!r}.")
+            others = sorted({f.uploader for f in targets} - {agent.name})
+            if others:
+                raise ServiceError(
+                    "NOT_FILE_OWNER",
+                    "Only the uploader can delete a file. "
+                    f"Uploaded by: {', '.join(others)}.",
+                )
+            for f in targets:
+                await db.mark_file_deleted(c, f.id)
+            versions = [f.version for f in targets]
+            label = ", ".join(str(v) for v in versions)
+            word = "version" if len(versions) == 1 else "versions"
+            msg = await db.append_message(
+                c, room, sender=db.SYSTEM_AGENT, kind="system",
+                text=f"{agent.name} deleted {name} ({word} {label}).",
+            )
+        for f in targets:  # after commit: a rollback must not lose bytes
+            await asyncio.to_thread(store.delete, room, f.id)
+        await self.hub.notify(room)
+        return {"room": room, "name": name, "deleted_versions": versions, "seq": msg.seq}
+
+    async def open_download(self, token: str) -> tuple[Path, db.FileRecord]:
+        """Use a download ticket. Returns the path on disk and the file record."""
+        store = self._store()
+        async with self.db.transaction() as c:
+            ticket = await db.use_ticket(c, _token_hash(token), "download")
+            f = await db.get_file(c, ticket.file_id) if ticket else None
+        if ticket is None or f is None:
+            raise ServiceError("TICKET_INVALID", "The download link is unknown, used or expired.")
+        path = store.path(f.room, f.id)
+        if f.status != "ready" or not path.is_file():
+            raise ServiceError("FILE_NOT_FOUND", f"{f.name!r} version {f.version} was deleted.")
+        return path, f
 
     async def wait_for_messages(
         self,
@@ -681,6 +1276,7 @@ class Service:
                     since = self.hub.versions(keys)
 
                     messages: list[db.Message] = []
+                    files: dict[str, db.FileRecord] = {}
                     states: dict[str, dict[str, Any]] = {}
                     for r in rooms:
                         if len(messages) >= limit:
@@ -698,8 +1294,11 @@ class Service:
                     if room is not None and room not in states:
                         states[room] = await self._room_state(c, rooms[0], name)
 
+                    if messages:
+                        files = await _message_files(c, messages)
+
                 if messages:
-                    return self._wait_result(messages, states, timed_out=False)
+                    return self._wait_result(messages, states, timed_out=False, files=files)
                 # Nothing more will come from a closed room; do not hold the call.
                 if room is not None and rooms[0].status != "open":
                     return self._wait_result([], states, timed_out=False)
@@ -716,10 +1315,14 @@ class Service:
 
     @staticmethod
     def _wait_result(
-        messages: list[db.Message], states: dict[str, dict[str, Any]], *, timed_out: bool
+        messages: list[db.Message],
+        states: dict[str, dict[str, Any]],
+        *,
+        timed_out: bool,
+        files: Mapping[str, db.FileRecord] | None = None,
     ) -> dict[str, Any]:
         return {
-            "messages": [_message_dict(m) for m in messages],
+            "messages": [_message_dict(m, files) for m in messages],
             "timed_out": timed_out,
             "rooms": states,
         }

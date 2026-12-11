@@ -35,7 +35,12 @@ Conn = aiosqlite.Connection
 
 def utcnow() -> str:
     """Current UTC time, same text format as the schema's strftime default."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return stamp(datetime.now(UTC))
+
+
+def stamp(t: datetime) -> str:
+    """A UTC time in the schema's text format (sorts as text)."""
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 # --- Rows -------------------------------------------------------------------
@@ -125,6 +130,7 @@ class Ticket:
     max_size: int | None
     expires_at: str
     used_at: str | None
+    reply_to: int | None
 
 
 def _agent(row: aiosqlite.Row) -> Agent:
@@ -572,10 +578,15 @@ async def count_unread(conn: Conn, room: str, agent: str) -> int:
 
 
 async def last_seq_by(conn: Conn, room: str, sender: str) -> int:
-    """Seq of the sender's last message in the room, or 0."""
+    """Seq of the sender's last text message in the room, or 0.
+
+    File messages are left out: they do not use the turn, so an agent can
+    upload while it still owes an answer (issue #15 rewind).
+    """
     row = await _one(
         conn,
-        "SELECT coalesce(max(seq), 0) FROM messages WHERE room = ? AND sender = ?",
+        "SELECT coalesce(max(seq), 0) FROM messages "
+        "WHERE room = ? AND sender = ? AND kind = 'text'",
         (room, sender),
     )
     assert row is not None
@@ -664,6 +675,26 @@ async def mark_file_ready(
     return _file(row)
 
 
+async def discard_pending_file(conn: Conn, file_id: str) -> bool:
+    """Remove a pending file and its tickets, so a failed upload frees its version."""
+    await conn.execute("DELETE FROM transfer_tickets WHERE file_id = ?", (file_id,))
+    cur = await conn.execute(
+        "DELETE FROM files WHERE id = ? AND status = 'pending'", (file_id,)
+    )
+    return cur.rowcount > 0
+
+
+async def files_created_before(conn: Conn, before: str) -> list[FileRecord]:
+    """Ready and pending files older than `before` (the cleanup job's input)."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM files WHERE status IN ('ready', 'pending') AND created_at < ? "
+        "ORDER BY created_at",
+        (before,),
+    )
+    return [_file(r) for r in rows]
+
+
 async def mark_file_deleted(conn: Conn, file_id: str) -> FileRecord:
     """Soft delete: messages keep their file_id, the bytes are removed by the caller."""
     row = await _one(
@@ -679,6 +710,16 @@ async def mark_file_deleted(conn: Conn, file_id: str) -> FileRecord:
 async def get_file(conn: Conn, file_id: str) -> FileRecord | None:
     row = await _one(conn, "SELECT * FROM files WHERE id = ?", (file_id,))
     return _file(row) if row else None
+
+
+async def files_by_ids(conn: Conn, ids: Iterable[str]) -> dict[str, FileRecord]:
+    """Files by id, any status (messages keep pointing at deleted files)."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    marks = ",".join("?" * len(wanted))
+    rows = await _all(conn, f"SELECT * FROM files WHERE id IN ({marks})", wanted)
+    return {r["id"]: _file(r) for r in rows}
 
 
 async def find_file(
@@ -699,6 +740,16 @@ async def find_file(
             (room, name, version),
         )
     return _file(row) if row else None
+
+
+async def file_versions(conn: Conn, room: str, name: str) -> list[FileRecord]:
+    """Ready versions of one name, oldest first."""
+    rows = await _all(
+        conn,
+        "SELECT * FROM files WHERE room = ? AND name = ? AND status = 'ready' ORDER BY version",
+        (room, name),
+    )
+    return [_file(r) for r in rows]
 
 
 async def list_files(conn: Conn, room: str) -> list[FileRecord]:
@@ -750,15 +801,17 @@ async def create_ticket(
     agent: str,
     expires_at: str,
     max_size: int | None = None,
+    reply_to: int | None = None,
 ) -> Ticket:
     row = await _one(
         conn,
         """
-        INSERT INTO transfer_tickets (token_hash, kind, file_id, agent, max_size, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO transfer_tickets
+            (token_hash, kind, file_id, agent, max_size, expires_at, reply_to)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         RETURNING *
         """,
-        (token_hash, kind, file_id, agent, max_size, expires_at),
+        (token_hash, kind, file_id, agent, max_size, expires_at, reply_to),
     )
     assert row is not None
     return _ticket(row)

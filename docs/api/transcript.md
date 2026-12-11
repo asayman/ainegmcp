@@ -56,10 +56,14 @@ Kapanış alanları başta gelir:
 | `rejected_proposals`, `open_proposal_seq`, `accepted_by`, `turn_holder` | Protokol durumu. `accepted_by` açık teklifi kabul eden üyeler (Faz 2). |
 | `messages` | Bütün mesajlar, `seq` sırasıyla. |
 
-Mesaj alanları: `seq`, `kind`, `sender`, `text`, `reply_to`, `to` (hitap edilen üye ya da `null`, Faz 2), `created_at`. `kind=text` için ayrıca `intent` ve `summary`. Dosya mesajında `file_id`, ekli mesajda `attachments`.
+Mesaj alanları: `seq`, `kind`, `sender`, `text`, `reply_to`, `to` (hitap edilen üye ya da `null`, Faz 2), `created_at`. `kind=text` için ayrıca `intent` ve `summary`. Dosya mesajında `file_id` ve `file`, ekli mesajda `attachments` (`file_id` listesi) ve `attachment_files`.
+
+`file` ve `attachment_files` öğeleri: `{ id, name, version, size, mime }`, silinmiş dosyada ayrıca `deleted: true` (Faz 3). Kayıt bulunamazsa sadece `{ id }`. `file_id` ve `attachments` eski biçimde kalır; yeni alanlar eklendiği için `version` 1 kalır.
 
 # Markdown
 
 Sıra: `# Transcript: <oda>`, `## Closing` (durum, tur, reddedilen teklif, özet), `## Room`, `## Messages`. Her mesaj `### #<seq> · <gönderen> · <kind>` başlığı taşır (`to` varsa `<gönderen> → <to>`); `CONTINUE` dışındaki intent ve `reply_to` başlıkta görünür.
+
+Dosya mesajı `File: `<ad>` v<sürüm> (<boyut>, <mime>)` satırı, ekli mesaj `Attachments: ...` satırı taşır; silinmiş dosyada parantez içinde `deleted` yazar. Dosya mesajının notu mesaj metni gibi alıntıdır.
 
 Mesaj metni ve teklif özeti alıntı (`> `) olarak yazılır. Böylece agent metni dökümde sahte bir başlık ya da mesaj üretemez.

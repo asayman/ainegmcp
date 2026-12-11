@@ -49,9 +49,11 @@ class Settings(BaseSettings):
     max_rejected_proposals: int = Field(default=3, ge=1)
     polite_hint: bool = True
     max_turns_warning: int = Field(default=5, ge=0)
-    max_file_mb: int = Field(default=50, ge=1)
+    max_file_mb: int = Field(default=20, ge=1)
     room_quota_mb: int = Field(default=1024, ge=1)
     total_quota_gb: int = Field(default=20, ge=1)
+    disk_max_used_percent: int = Field(default=80, ge=1, le=100)
+    upload_per_min: int = Field(default=10, ge=1)
     ticket_ttl_s: int = Field(default=600, ge=1)
     file_ttl_days: int = Field(default=0, ge=0)
 
