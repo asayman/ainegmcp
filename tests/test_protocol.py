@@ -354,6 +354,76 @@ async def test_hint_can_be_turned_off(database: Database) -> None:
     assert got["rooms"][ROOM]["hint"] is None
 
 
+# --- limit warnings (issue #17) ----------------------------------------------
+
+
+def _long(i: int) -> str:
+    return f"point {i} " + "x" * 200  # long enough to keep the politeness hint out
+
+
+async def test_warning_before_max_turns(database: Database) -> None:
+    s = Service(database, Hub(), Limits(rate_per_min=100), clock=FakeClock())
+    await s.start()
+    await s.join(A, "alpha")
+    await s.join(B, "beta")
+    await s.create_room(A, ROOM, members=["beta"], max_turns=10)
+    who = [A, B]
+    for i in range(4):  # 4 turns, 6 left: no warning yet
+        await s.send_message(who[i % 2], room=ROOM, text=_long(i))
+    got = await s.wait_for_messages(A, room=ROOM, timeout_s=0)
+    assert got["rooms"][ROOM]["hint"] is None
+    await s.send_message(A, room=ROOM, text=_long(4))  # 5 left
+    got = await s.wait_for_messages(B, room=ROOM, timeout_s=0)
+    hint = got["rooms"][ROOM]["hint"]
+    assert hint is not None and "after 5 more messages" in hint and "max_turns" in hint
+    for i in range(5, 9):
+        await s.send_message(who[i % 2], room=ROOM, text=_long(i))
+    got = await s.wait_for_messages(B, room=ROOM, timeout_s=0)
+    assert "after 1 more message " in got["rooms"][ROOM]["hint"]
+
+
+async def test_max_turns_warning_can_be_turned_off(database: Database) -> None:
+    limits = Limits(rate_per_min=100, protocol=ProtocolSettings(max_turns_warning=0))
+    s = Service(database, Hub(), limits, clock=FakeClock())
+    await s.start()
+    await s.join(A, "alpha")
+    await s.join(B, "beta")
+    await s.create_room(A, ROOM, members=["beta"], max_turns=3)
+    await s.send_message(A, room=ROOM, text=_long(0))
+    await s.send_message(B, room=ROOM, text=_long(1))
+    got = await s.wait_for_messages(A, room=ROOM, timeout_s=0)
+    assert got["rooms"][ROOM]["hint"] is None
+
+
+async def test_warning_before_close_stalled(svc: Service) -> None:
+    # Default limit 3: after the 2nd dropped proposal both agents are told.
+    for n in range(2):
+        await svc.send_message(A, room=ROOM, intent="PROPOSE_CLOSE", summary="s", text=_long(n))
+        got = await svc.wait_for_messages(B, room=ROOM, timeout_s=0)
+        assert got["rooms"][ROOM]["hint"] is None
+        await svc.send_message(B, room=ROOM, text=_long(n))  # drops the proposal
+    for agent in (A, B):
+        got = await svc.wait_for_messages(agent, room=ROOM, timeout_s=0)
+        hint = got["rooms"][ROOM]["hint"]
+        assert hint is not None and "close_stalled" in hint and "without a summary" in hint
+    await svc.send_message(A, room=ROOM, intent="PROPOSE_CLOSE", summary="s", text=_long(9))
+    got = await svc.wait_for_messages(B, room=ROOM, timeout_s=0)
+    assert "close_stalled" in got["rooms"][ROOM]["hint"]  # the open proposal is the last chance
+
+
+async def test_limit_warning_comes_before_politeness_hint(database: Database) -> None:
+    s = Service(database, Hub(), Limits(rate_per_min=100), clock=FakeClock())
+    await s.start()
+    await s.join(A, "alpha")
+    await s.join(B, "beta")
+    await s.create_room(A, ROOM, members=["beta"], max_turns=4)
+    await s.send_message(A, room=ROOM, text="ok")
+    await s.send_message(B, room=ROOM, text="ok")
+    got = await s.wait_for_messages(A, room=ROOM, timeout_s=0)
+    hint = got["rooms"][ROOM]["hint"]
+    assert hint.startswith("The room closes after 2 more messages") and hint.endswith(HINT_TEXT)
+
+
 # --- concurrency ------------------------------------------------------------
 
 

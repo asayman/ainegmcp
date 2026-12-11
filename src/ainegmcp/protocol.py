@@ -42,6 +42,7 @@ class ProtocolSettings:
     polite_hint: bool = True
     hint_streak: int = 2  # this many short CONTINUE messages in a row
     hint_max_chars: int = 120  # "short" is below this many characters
+    max_turns_warning: int = 5  # warn this many turns before max_turns; 0 = off (issue #17)
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,13 +253,40 @@ def due_event(
     return None
 
 
-def hint(room: Room, recent: list[Message], settings: ProtocolSettings) -> str | None:
-    """Politeness hint for wait_for_messages. `recent` is newest first. Never blocks."""
-    if not settings.polite_hint or room.status != "open" or room.turn_policy == "free":
+def limit_warnings(room: Room, turns: int, settings: ProtocolSettings) -> list[str]:
+    """Warnings before a server limit closes the room without a summary (issue #17)."""
+    out: list[str] = []
+    left = room.max_turns - turns
+    if settings.max_turns_warning > 0 and 0 < left <= settings.max_turns_warning:
+        noun = "message" if left == 1 else "messages"
+        out.append(
+            f"The room closes after {left} more {noun} (max_turns {room.max_turns}). "
+            "Propose to close with a summary before then."
+        )
+    limit = settings.max_rejected_proposals
+    if limit > 1 and room.rejected_proposals >= limit - 1:
+        out.append(
+            f"{room.rejected_proposals} close proposals were dropped. The next dropped proposal "
+            "closes the room without a summary (close_stalled)."
+        )
+    return out
+
+
+def hint(
+    room: Room, recent: list[Message], settings: ProtocolSettings, turns: int = 0
+) -> str | None:
+    """Hint for wait_for_messages: limit warnings first, then the politeness hint.
+
+    `recent` is newest first, `turns` counts the room's agent messages. Never blocks.
+    """
+    if room.status != "open" or room.turn_policy == "free":
         return None
+    parts = limit_warnings(room, turns, settings)
     last = recent[: settings.hint_streak]
-    if len(last) < settings.hint_streak:
-        return None
-    if all(m.intent == CONTINUE and len(m.text) < settings.hint_max_chars for m in last):
-        return HINT_TEXT
-    return None
+    if (
+        settings.polite_hint
+        and len(last) == settings.hint_streak
+        and all(m.intent == CONTINUE and len(m.text) < settings.hint_max_chars for m in last)
+    ):
+        parts.append(HINT_TEXT)
+    return " ".join(parts) or None

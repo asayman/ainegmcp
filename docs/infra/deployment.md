@@ -3,7 +3,7 @@ type: Runbook
 title: Deploy
 description: Sunucuda Caddy (systemd) ve Docker Compose ile ainegmcp servisinin kurulumu ve güncellenmesi.
 tags: [infra, deploy, docker, caddy]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Servisler
@@ -59,6 +59,7 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_IDLE_TIMEOUT_S` | `1800` | Agent mesajı olmayan oda bu süreden sonra kapanır. |
 | `AINEG_MAX_REJECTED_PROPOSALS` | `3` | Bu kadar teklif düşerse oda `close_stalled` ile kapanır. |
 | `AINEG_POLITE_HINT` | `true` | Nezaket ipucu açık mı. |
+| `AINEG_MAX_TURNS_WARNING` | `5` | `max_turns`'e bu kadar tur kala `hint` uyarısı. `0` kapatır. |
 | `AINEG_MAX_FILE_MB` | `50` | |
 | `AINEG_ROOM_QUOTA_MB` | `1024` | |
 | `AINEG_TOTAL_QUOTA_GB` | `20` | |

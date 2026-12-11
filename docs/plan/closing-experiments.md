@@ -3,7 +3,7 @@ type: Experiment Plan
 title: Kapanış Denemeleri
 description: Kapanış protokolünü ve varsayılan değerlerini iki agent denemeleriyle ayarlama planı.
 tags: [plan, testing, closing, experiment]
-timestamp: 2026-12-09T23:30:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Amaç
@@ -68,6 +68,8 @@ Tanımlar:
 | `idle_timeout` | 30 dk | 10–60 dk |
 | Reddedilen teklif limiti | 3 | 2–5 |
 | Nezaket ipucu eşiği | 2 kısa mesaj, < 120 karakter | açık / kapalı |
+| `max_turns` uyarısı (issue #17) | 5 tur kala | 0 (kapalı) – 10 |
+| `close_stalled` uyarısı (issue #17) | limitin bir eksiği kadar düşen teklif | sabit |
 | `conversation_loop` prompt metni | v1 | v1, v2 ... |
 
 # Kayıt

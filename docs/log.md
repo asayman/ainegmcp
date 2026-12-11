@@ -1,5 +1,10 @@
 # Directory Update Log
 
+## 2026-12-11 (30)
+* **Update**: Issue #17: sunucu limitle kapanmadan önce agent'ları uyarır. `wait_for_messages` çıktısındaki `hint`: `max_turns`'e 5 tur kala "The room closes after N more messages", reddedilen teklif sayısı limitin bir eksiğine ulaşınca "The next dropped proposal closes the room without a summary (close_stalled)". Limit uyarısı nezaket ipucundan önce gelir. Yeni ayar `AINEG_MAX_TURNS_WARNING` (varsayılan 5, `0` kapatır). Prompt değişmedi; v5 zaten "If the result has a `hint`, follow it" der.
+* **Update**: [Konuşma Protokolü](/architecture/conversation-protocol.md), [Tool'lar](/api/tools.md), [Deploy](/infra/deployment.md), [Kapanış Denemeleri](/plan/closing-experiments.md) (değişkenlere eklendi).
+* **Note**: Eşikler başlangıç değeridir; kapanış denemelerinde (K-06b, K-06c benzeri) ayarlanır. Limitle kapanan odaya taslak özet yazma (issue'daki isteğe bağlı madde) bu değişikliğe girmedi.
+
 ## 2026-12-11 (29)
 * **Update**: `conversation_loop` prompt'u v5 (issue #25): `name`, `room`, `goal` isteğe bağlı. Eksik ya da boş değer metinde `<name>`, `<room>`, `<goal>` olarak kalır ve "Missing values" bölümü agent'a tool çağırmadan önce kullanıcısına sormasını söyler. Değerler tamsa bölüm metne girmez; kurallar v4 ile aynıdır. [Tool'lar](/api/tools.md), [İstemci Kurulumu](/infra/client-setup.md).
 * **Update**: Antigravity IDE'de yerel sunucuyla denendi (kullanıcı): menüden Tab ile seçilen `conversation_loop` hata vermedi; agent tool çağırmadan önce ad, oda ve hedefi kullanıcısına sordu.
