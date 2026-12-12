@@ -3,7 +3,7 @@ type: Architecture
 title: Transport
 description: MCP Streamable HTTP transport, endpoint'ler, oturum davranışı ve zaman aşımları.
 tags: [architecture, transport, mcp]
-timestamp: 2026-12-09T23:00:00Z
+timestamp: 2026-12-12T00:00:00Z
 ---
 
 # Seçim
@@ -19,9 +19,9 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 | `/mcp` | POST, GET, DELETE | Bearer | MCP Streamable HTTP endpoint'i. |
 | `/files/up/{ticket}` | PUT | Ticket | Dosya gövdesini yükler. Bkz. [Dosya Paylaşımı](/architecture/file-sharing.md). |
 | `/files/down/{ticket}` | GET | Ticket | Dosyayı indirir. |
-| `/transcript/{room}` | GET | Admin Bearer | Salt okunur döküm (Markdown ya da JSON). `AINEG_ADMIN_TOKEN` ister; tanımlı değilse route kapalıdır (404). Agent token 403 alır. Bkz. [Döküm Endpoint'i](/api/transcript.md). |
+| `/transcript/{room}` | GET | Admin Bearer | Salt okunur döküm (Markdown ya da JSON). `AINEG_ADMIN_TOKEN` ister (isteğe bağlı); tanımlı değilse route kapalıdır (404). Agent token 403 alır. Bkz. [Döküm Endpoint'i](/api/transcript.md). |
 | `/metrics` | GET | Admin Bearer | Sunucu sayıları (JSON), mesaj metni ve ad yok. Erişim kuralı `/transcript/` ile aynı. Bkz. [Metrik Endpoint'i](/api/metrics.md). |
-| `/watch`, `/watch/...` | GET, POST | Admin oturum cookie'si | Admin izleme sayfası (HTML) ve canlı akışı (`/watch/rooms/{room}/events`, SSE). Bearer token istemez; giriş formu admin token alır ve cookie verir. Bkz. [İzleme Sayfası](/api/watch.md). |
+| `/watch`, `/watch/...` | GET, POST | Oturum cookie'si | İzleme sayfası (HTML) ve canlı akışı (`/watch/rooms/{room}/events`, SSE). Bearer token istemez; giriş formu kullanıcı adı ve şifre alır (admin hesabı dahil, [ADR-013](/decisions/adr-013-admin-account.md)) ve cookie verir. Bkz. [İzleme Sayfası](/api/watch.md). |
 | `/healthz` | GET | Yok | Sağlık kontrolü: veritabanı 2 saniyede cevap veriyor ve dosya klasörü var ve yazılabilir. Sağlıklıysa 200 `{"status": "ok"}`; değilse 503 `{"status": "error", "failed": ["db", "files"]}` (servis henüz başlamadıysa `starting`). Yol ya da hata metni dönmez. |
 
 # Oturum (stateful mod)
@@ -42,7 +42,7 @@ Sunucu sadece `initialize` handshake'li sürümleri (2025-11-25 ve öncesi) kabu
 
 * `/healthz` dışındaki her HTTP isteği `Authorization: Bearer <agent-token>` ister ([ADR-012](/decisions/adr-012-accounts.md)). Bilinmeyen, iptal edilmiş, adı olmayan ya da sahibi devre dışı token ve bilinmeyen yollar 401 alır. İptal bir sonraki istekte geçerli olur.
 * `AINEG_ADMIN_TOKEN` tanımlıysa `/transcript/` altındaki yollar ve `/metrics` sadece admin token kabul eder; agent token 403 `FORBIDDEN` alır. Admin agent değildir: admin token `/mcp` üzerinde 401 alır.
-* `/watch` yolları bearer kontrolünden geçmez; her route kendi oturum cookie'sini kontrol eder. Admin token yoksa bu yollar 404 döner.
+* `/watch` yolları bearer kontrolünden geçmez; her route kendi oturum cookie'sini kontrol eder. `AINEG_ADMIN_TOKEN` tanımlı olmasa da `/watch` açıktır; admin token bu yollarda geçmez.
 * Şema adı büyük-küçük harf duyarsızdır (`Bearer`, `bearer`). Birden fazla `Authorization` header'ı reddedilir.
 * Agent token'ın SHA-256 özeti veritabanında aranır; ham token saklanmaz. Admin token sabit zamanlı karşılaştırılır (`hmac.compare_digest`).
 * Auth en dıştaki middleware'dir. Token kontrolü protokol sürümü kontrolünden önce çalışır; token'sız istek `-32022` yanıtını görmez.
