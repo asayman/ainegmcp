@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (61)
+* **Decision**: [ADR-013 Admin Hesabı](/decisions/adr-013-admin-account.md): admin, sunucuda `python -m ainegmcp admin create <ad>` ile açılan tek kullanıcı hesabıdır (`users.is_admin`, partial unique index) ve normal giriş formundan girer. Giriş sayfasındaki admin token formu kalkar; `AINEG_ADMIN_TOKEN` sadece `/transcript` ve `/metrics` için kalır, `/watch` token olmadan da açılır. Kayıtta `admin`, `administrator`, `superuser`, `superadmin`, `root`, `sysadmin` adları reddedilir. Var olan hesaplar admin olmaz. [ADR-012](/decisions/adr-012-accounts.md) "Roller" bölümüne not, [Veri Modeli](/architecture/data-model.md) güncellendi.
+
 ## 2026-12-12 (60)
 * **Fix**: `/watch` sayfaları `Referrer-Policy: no-referrer` gönderiyordu. Bu ayarla tarayıcı sayfanın kendi form POST'unda `Origin: null` gönderir; `Origin` kontrolü (Görev 12) tarayıcıdan her girişi, kaydı ve agent işlemini 403 ile reddediyordu. Testler ve deneme script'i `Origin` header'ını elle koyduğu için yakalanmadı. Politika `same-origin` oldu: link token'ı yine başka sitelere gitmez. Gerçek Chrome ile admin girişi, davetle kayıt, agent ekleme, token üretme, çıkış ve kullanıcı girişi denendi. [İzleme Sayfası](/api/watch.md).
 
