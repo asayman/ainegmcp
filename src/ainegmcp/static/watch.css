@@ -56,8 +56,6 @@ main.login { max-width: 22rem; margin: 4rem auto 0; }
 .error { color: var(--brick); margin: 0; }
 .login-form .meta, .login-form .who { margin: 0; }
 .login-form label { font-size: .833rem; color: var(--graphite); }
-.admin-login { border-top: 1px solid var(--rule); padding-top: .75rem; }
-.admin-login summary { cursor: pointer; color: var(--graphite); margin-bottom: .75rem; }
 
 /* admin users */
 .toolbar { margin: 0 0 1rem; }

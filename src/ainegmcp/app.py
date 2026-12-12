@@ -23,9 +23,10 @@ File routes: `PUT /files/up/{ticket}` takes the body of a `request_upload`,
 `/files/` paths need no agent token: an agent's shell `curl` does not have it.
 `TicketMask` keeps those tickets out of the access log.
 
-Watch pages: `/watch` (watch.py) is the admin's read-only browser view. The
-browser has no bearer token, so `BearerAuth` lets these paths through and
-`watch.Watch` checks its own session cookie. Mounted only with an admin token.
+Watch pages: `/watch` (watch.py) is the browser view for users and the admin
+account. The browser has no bearer token, so `BearerAuth` lets these paths
+through and `watch.Watch` checks its own session cookie. Always mounted; the
+admin token does not open them (ADR-013).
 """
 
 from __future__ import annotations
@@ -404,13 +405,13 @@ def create_app(settings: Settings) -> Starlette:
     mcp.custom_route("/files/up/{ticket}", methods=["PUT"])(_upload_route(runtime))
     mcp.custom_route("/files/down/{ticket}", methods=["GET"])(_download_route(runtime))
     admin_token = settings.admin_token.get_secret_value() if settings.admin_token else None
-    watch: Watch | None = None
-    if admin_token is not None:
+    if admin_token is not None:  # ADR-013: the token opens only these two
         mcp.custom_route(ADMIN_PREFIX + "{room}", methods=["GET"])(_transcript_route(runtime))
         mcp.custom_route(METRICS_PATH, methods=["GET"])(_metrics_route(runtime))
-        watch = Watch(admin_token, runtime.get_service, settings.public_base_url)
-        for path, methods, endpoint in watch.routes():
-            mcp.custom_route(path, methods=methods)(endpoint)
+    # Always mounted: users and the admin sign in with an account (ADR-013).
+    watch = Watch(runtime.get_service, settings.public_base_url)
+    for path, methods, endpoint in watch.routes():
+        mcp.custom_route(path, methods=methods)(endpoint)
     app = mcp.streamable_http_app(
         streamable_http_path=MCP_PATH,
         json_response=False,  # SSE: sse-starlette pings every 15 s during long waits

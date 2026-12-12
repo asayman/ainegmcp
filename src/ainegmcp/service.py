@@ -58,6 +58,10 @@ log = logging.getLogger(__name__)
 
 LOBBY = "lobby"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+# Refused at registration (ADR-013). Usernames only, not agent names.
+RESERVED_USERNAMES = frozenset(
+    {"admin", "administrator", "superuser", "superadmin", "root", "sysadmin"}
+)
 
 MAX_TEXT_BYTES = 16 * 1024
 MAX_SUMMARY_BYTES = 8 * 1024
@@ -586,7 +590,8 @@ class Service:
         """A new invite (`register`) or reset (`reset`, needs `user_id`) link token.
 
         Returns the plain token (shown once) and the stored row (hash only).
-        A reset link for an unknown or disabled user raises USER_NOT_FOUND.
+        A reset link for an unknown or disabled user raises USER_NOT_FOUND, for
+        the admin USER_IS_ADMIN (ADR-013: the admin password changes only by CLI).
         """
         token = accounts.new_link_token()
         expires = db.stamp(datetime.now(UTC) + timedelta(days=LINK_TTL_DAYS))
@@ -595,6 +600,8 @@ class Service:
                 user = await db.get_user(c, user_id) if user_id is not None else None
                 if user is None or user.disabled_at is not None:
                     raise ServiceError("USER_NOT_FOUND", "No open account with this id.")
+                if user.is_admin:
+                    raise ServiceError("USER_IS_ADMIN", "The admin account has no reset link.")
             invite = await db.create_invite(
                 c, accounts.token_hash(token), purpose=purpose, expires_at=expires,
                 user_id=user_id if purpose == "reset" else None,
@@ -632,6 +639,8 @@ class Service:
         """Use a register link: create the user. The link is used only on success."""
         if not NAME_RE.match(username):
             raise ServiceError("INVALID_NAME", "Username must match ^[a-z][a-z0-9_-]{1,31}$.")
+        if username in RESERVED_USERNAMES:
+            raise ServiceError("INVALID_NAME", f"The username {username!r} is reserved.")
         self._check_password(password)
         password_hash = await asyncio.to_thread(accounts.hash_password, password)
         async with self.db.transaction() as c:
@@ -667,10 +676,16 @@ class Service:
             return await db.get_user(c, user_id)
 
     async def disable_user(self, user_id: int) -> bool:
-        """Disable the user and revoke their agents' tokens. False if unknown."""
+        """Disable the user and revoke their agents' tokens. False if unknown.
+
+        The admin account cannot be disabled: USER_IS_ADMIN (ADR-013).
+        """
         async with self.db.transaction() as c:
-            if await db.get_user(c, user_id) is None:
+            user = await db.get_user(c, user_id)
+            if user is None:
                 return False
+            if user.is_admin:
+                raise ServiceError("USER_IS_ADMIN", "The admin account cannot be disabled.")
             await db.disable_user(c, user_id)
         return True
 
@@ -694,6 +709,13 @@ class Service:
             raise ServiceError("USER_NOT_FOUND", "No open account with this id.")
         return user
 
+    async def _agent_owner(self, c: db.Conn, user_id: int) -> db.User:
+        """An open user who may own agent names: not the admin (ADR-013)."""
+        user = await self._open_user(c, user_id)
+        if user.is_admin:
+            raise ServiceError("USER_IS_ADMIN", "The admin account owns no agents.")
+        return user
+
     async def add_agent(self, user_id: int, name: str) -> db.Agent:
         """Give a new, globally unique agent name to the user (at most MAX_AGENTS_PER_USER).
 
@@ -702,7 +724,7 @@ class Service:
         if not NAME_RE.match(name):
             raise ServiceError("INVALID_NAME", "Agent name must match ^[a-z][a-z0-9_-]{1,31}$.")
         async with self.db.transaction() as c:
-            await self._open_user(c, user_id)
+            await self._agent_owner(c, user_id)
             if len(await db.list_owned_agents(c, user_id)) >= MAX_AGENTS_PER_USER:
                 raise ServiceError(
                     "AGENT_LIMIT", f"A user can have at most {MAX_AGENTS_PER_USER} agents."
@@ -744,7 +766,7 @@ class Service:
         The user's agent limit does not apply: the admin decides.
         """
         async with self.db.transaction() as c:
-            await self._open_user(c, user_id)
+            await self._agent_owner(c, user_id)
             agent = await db.assign_agent_owner(c, name, user_id)
         if agent is None:
             raise ServiceError("AGENT_NOT_FOUND", f"No unowned agent named {name!r}.")

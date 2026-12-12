@@ -1,19 +1,23 @@
-"""Admin watch page, stage 1 (Phase 4, task 4; K4-2).
+"""Watch pages (Phase 4, task 4; K4-2; ADR-012; ADR-013).
 
-Read-only HTML pages for the admin: the room list, one room's transcript
-with its closing summary and files, and file download. Server-side HTML from
-`watch_html`, no framework, no JavaScript.
+HTML pages for users and the admin: the room list, one room's transcript
+with its closing summary and files, file download, and the account pages.
+Server-side HTML from `watch_html`, no framework, no JavaScript.
 
-Login: the admin token goes in a POST form body, never in a URL, so it
-reaches neither the access log nor the browser history. A good token starts a
-session: a random id in an `HttpOnly; Secure; SameSite=Strict` cookie scoped
-to `/watch`. The server keeps only the SHA-256 of the id, in memory (one
-process, ADR-003), so a restart or logout ends the session. Failed logins are
-limited to `LOGIN_FAILURES_PER_MIN` per minute for the whole server.
+Login: username and password go in a POST form body, never in a URL, so
+they reach neither the access log nor the browser history. The admin is a
+user row with `is_admin = 1` (ADR-013) and signs in with the same form; the
+admin token does not open `/watch`. A good login starts a session: a random
+id in an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/watch`. The
+session holds the user id; whether the user is the admin is read from the
+database on each request. The server keeps only the SHA-256 of the id, in
+memory (one process, ADR-003), so a restart or logout ends the session.
+Failed logins are limited to `LOGIN_FAILURES_PER_MIN` per minute per
+username and per client IP.
 
 `app.BearerAuth` lets `/watch` paths through without a bearer token: the
 browser has none. Every route here checks the session itself, except the
-stylesheet. Without `AINEG_ADMIN_TOKEN` the routes are not mounted (404).
+stylesheet. The routes are always mounted.
 
 Every response carries a strict CSP (`CSP`): scripts and styles only from
 this server's static files, no inline code, no framing. Downloads are
@@ -35,7 +39,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import hmac
 import json
 import secrets
 import time
@@ -57,7 +60,7 @@ from starlette.responses import (
 from ainegmcp import db, transcript
 from ainegmcp import watch_html as html
 from ainegmcp.errors import ServiceError
-from ainegmcp.service import RateLimiter, Service
+from ainegmcp.service import RESERVED_USERNAMES, RateLimiter, Service
 
 COOKIE = "aineg_watch"
 COOKIE_PATH = "/watch"
@@ -87,7 +90,6 @@ HEADERS = {
 }
 
 LOGIN_ERROR = "Kullanıcı adı ya da şifre yanlış."
-ADMIN_LOGIN_ERROR = "Token yanlış."
 LOGIN_LIMITED = "Çok fazla hatalı deneme. Bir dakika sonra tekrar dene."
 FOREIGN_ORIGIN = "Bu form başka bir siteden gönderildi; işlem yapılmadı."
 PASSWORDS_DIFFER = "İki şifre aynı değil."
@@ -97,22 +99,20 @@ JOIN_ERRORS = {
     "INVALID_ARGUMENT": "Şifre çok uzun.",
     "USERNAME_TAKEN": "Bu kullanıcı adı alınmış. Başka bir ad seç.",
 }
+USERNAME_RESERVED = "Bu kullanıcı adı ayrılmış. Başka bir ad seç."
 AGENT_ERRORS = {
     "INVALID_NAME": "Ad kurala uymuyor: küçük harfle başlar, 2-32 karakter, sadece a-z, 0-9, _ ve -.",
     "NAME_TAKEN": "Bu ad alınmış. Başka bir ad seç.",
     "AGENT_LIMIT": f"En çok {html.MAX_AGENTS} agent ekleyebilirsin.",
     "AGENT_NOT_FOUND": "Bu adda agent'ın yok.",
 }
-ADMIN = "admin"  # session principal of the admin; a user session holds the user id
+ADMIN_USER_ERROR = "Admin hesabı CLI ile yönetilir."
 
-Principal = str | int
+Principal = int  # a session always belongs to a user id (ADR-013)
 
 
 class Sessions:
-    """Watch sessions in memory: SHA-256 of the cookie value -> expiry and principal.
-
-    The principal is `ADMIN` or a user id (ADR-012).
-    """
+    """Watch sessions in memory: SHA-256 of the cookie value -> expiry and user id."""
 
     def __init__(self, clock: Any = time.monotonic) -> None:
         self._clock = clock
@@ -123,7 +123,7 @@ class Sessions:
     def _key(sid: str) -> str:
         return hashlib.sha256(sid.encode("utf-8")).hexdigest()
 
-    def create(self, principal: Principal = ADMIN) -> str:
+    def create(self, principal: Principal) -> str:
         self._prune()
         while len(self._expiry) >= MAX_SESSIONS:  # drop the oldest
             self._drop(min(self._expiry, key=self._expiry.__getitem__))
@@ -134,7 +134,7 @@ class Sessions:
         return sid
 
     def principal(self, sid: str | None) -> Principal | None:
-        """`ADMIN`, a user id, or None when the session is unknown or expired."""
+        """The user id, or None when the session is unknown or expired."""
         if not sid:
             return None
         key = self._key(sid)
@@ -229,8 +229,7 @@ def _resume_seq(request: Request) -> int:
 class Watch:
     """The watch routes. `service` returns the running service."""
 
-    def __init__(self, admin_token: str, service: Any, public_url: str) -> None:
-        self._token = admin_token.encode("utf-8")
+    def __init__(self, service: Any, public_url: str) -> None:
         self._service = service
         self._origin = _origin(public_url)
         self.sessions = Sessions()
@@ -258,26 +257,27 @@ class Watch:
     def _principal(self, request: Request) -> Principal | None:
         return self.sessions.principal(request.cookies.get(COOKIE))
 
-    async def _viewer(self, request: Request) -> str | db.User | None:
-        """ADMIN, the signed-in open user, or None (no session).
+    async def _viewer(self, request: Request) -> db.User | None:
+        """The signed-in open user (the admin too), or None (no session).
 
-        A disabled user's session ends here.
+        The row is read on every request, so `is_admin` and `disabled_at` are
+        current. A disabled user's session ends here.
         """
         principal = self._principal(request)
-        if principal is None or principal == ADMIN:
-            return principal
-        user = await self._service().get_user(int(principal))
+        if principal is None:
+            return None
+        user = await self._service().get_user(principal)
         if user is None or user.disabled_at is not None:
             self.sessions.end(request.cookies.get(COOKIE))
             return None
         return user
 
-    async def _hidden(self, viewer: str | db.User, room: str) -> bool:
+    async def _hidden(self, viewer: db.User, room: str) -> bool:
         """True if a user may not see the room: none of their agents is a member.
 
         Access is decided in the service (ADR-012); the admin sees every room.
         """
-        if not isinstance(viewer, db.User):
+        if viewer.is_admin:
             return False
         return not await self._service().room_visible(viewer.id, room)
 
@@ -307,8 +307,8 @@ class Watch:
         form = await self._form(request)
         if form is None:
             return _page(html.login_page(LOGIN_ERROR), 400)
-        if "token" in form:
-            return self._admin_login(request, form["token"])
+        # A `token` field (the old admin login, ADR-013) is ignored: no username
+        # and password, so it fails like any wrong login.
         username = form.get("username", "")
         keys = (f"ip:{_client_ip(request)}", f"user:{username}")
         if any(self._failures.retry_after(k) is not None for k in keys):
@@ -319,15 +319,6 @@ class Watch:
                 self._failures.record(k)
             return _page(html.login_page(LOGIN_ERROR, username=username), 401)
         return self._start(user.id)
-
-    def _admin_login(self, request: Request, token: str) -> Response:
-        key = f"admin:{_client_ip(request)}"
-        if self._failures.retry_after(key) is not None:
-            return _page(html.login_page(admin_error=LOGIN_LIMITED), 429)
-        if not hmac.compare_digest(token.strip().encode("utf-8"), self._token):
-            self._failures.record(key)
-            return _page(html.login_page(admin_error=ADMIN_LOGIN_ERROR), 401)
-        return self._start(ADMIN)
 
     @staticmethod
     async def _form(request: Request) -> dict[str, str] | None:
@@ -404,14 +395,16 @@ class Watch:
             if err.code == "LINK_INVALID":
                 return _page(html.link_invalid_page(), 410)
             message = JOIN_ERRORS.get(err.code, err.message)
+            if err.code == "INVALID_NAME" and username in RESERVED_USERNAMES:
+                message = USERNAME_RESERVED
             return _page(html.join_page(invite.purpose, username=username, error=message), 400)
         return self._start(user.id)
 
     async def admin(self, request: Request) -> Response:
-        principal = self._principal(request)
-        if principal is None:
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
-        if principal != ADMIN:
+        if not viewer.is_admin:
             return _page(html.missing_page(user=True), 404)
         return await self._admin_page()
 
@@ -421,7 +414,7 @@ class Watch:
         rows = [
             html.UserRow(
                 id=u.id, username=u.username, created_at=u.created_at,
-                disabled_at=u.disabled_at, agent_count=n,
+                disabled_at=u.disabled_at, agent_count=n, is_admin=bool(u.is_admin),
             )
             for u, n in await self._service().user_rows()
         ]
@@ -430,12 +423,12 @@ class Watch:
             html.admin_page(rows, new_link=new_link, notice=notice, unowned=unowned), status
         )
 
-    def _admin_post(self, request: Request) -> Response | None:
+    async def _admin_post(self, request: Request) -> Response | None:
         """None if this is an admin POST from our own page, else the refusal."""
-        principal = self._principal(request)
-        if principal is None:
+        viewer = await self._viewer(request)
+        if viewer is None:
             return _redirect(html.LOGIN_PATH)
-        if principal != ADMIN:
+        if not viewer.is_admin:
             return _page(html.missing_page(user=True), 404)
         if self._foreign(request):
             return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
@@ -448,14 +441,14 @@ class Watch:
         )
 
     async def invite(self, request: Request) -> Response:
-        refused = self._admin_post(request)
+        refused = await self._admin_post(request)
         if refused is not None:
             return refused
         token, invite = await self._service().create_link("register")
         return await self._admin_page(new_link=self._link(token, invite, None))
 
     async def user_action(self, request: Request) -> Response:
-        refused = self._admin_post(request)
+        refused = await self._admin_post(request)
         if refused is not None:
             return refused
         service: Service = self._service()
@@ -464,6 +457,8 @@ class Watch:
         user = await service.get_user(user_id)
         if user is None or action not in ("reset", "disable"):
             return _page(html.missing_page(user=True), 404)
+        if user.is_admin:  # ADR-013: the admin account changes only by CLI
+            return await self._admin_page(notice=ADMIN_USER_ERROR, status=409)
         if action == "disable":
             await service.disable_user(user_id)
             self.sessions.end_user(user_id)
@@ -476,7 +471,7 @@ class Watch:
 
     async def assign(self, request: Request) -> Response:
         """Admin gives an unowned agent name (registered before accounts) to a user."""
-        refused = self._admin_post(request)
+        refused = await self._admin_post(request)
         if refused is not None:
             return refused
         form = await self._form(request) or {}
@@ -500,7 +495,7 @@ class Watch:
         user = await self._viewer(request)
         if user is None:
             return _redirect(html.LOGIN_PATH)
-        if not isinstance(user, db.User):
+        if user.is_admin:
             return _page(html.missing_page(admin=True), 404)
         if request.method == "POST" and self._foreign(request):
             return Response(FOREIGN_ORIGIN, status_code=403, headers=HEADERS)
@@ -570,12 +565,12 @@ class Watch:
         viewer = await self._viewer(request)
         if viewer is None:
             return _redirect(html.LOGIN_PATH)
-        user = isinstance(viewer, db.User)
+        user = not viewer.is_admin
         status = request.query_params.get("status")
         if status not in ("open", "closed"):
             status = None
         service: Service = self._service()
-        if isinstance(viewer, db.User):
+        if user:
             rooms = await service.visible_rooms(viewer.id)
         else:
             async with service.db.read() as c:
@@ -615,7 +610,7 @@ class Watch:
         viewer = await self._viewer(request)
         if viewer is None:
             return _redirect(html.LOGIN_PATH)
-        user = isinstance(viewer, db.User)
+        user = not viewer.is_admin
         name = request.path_params["room"]
         # A room the user may not see is reported like a missing one (ADR-012).
         page = None if await self._hidden(viewer, name) else await self._load(self._service(), name)

@@ -153,6 +153,7 @@ class UserRow:
     created_at: str
     disabled_at: str | None
     agent_count: int
+    is_admin: bool = False  # ADR-013: no reset or disable buttons
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,15 +399,11 @@ def _aside(page: RoomPage) -> str:
 # <meta charset>, viewport meta, <title>, the stylesheet link (CSS_PATH).
 
 
-def login_page(
-    error: str | None = None, *, username: str = "", admin_error: str | None = None
-) -> str:
-    """User login (fields `username`, `password`) and, in a `<details>`, the
-    admin token form (field `token`); both POST to LOGIN_PATH. `error` and
-    `admin_error` are our own text but are still escaped."""
+def login_page(error: str | None = None, *, username: str = "") -> str:
+    """Login form (fields `username`, `password`) posting to LOGIN_PATH. The
+    admin signs in here too (ADR-013). `error` is our own text but is still
+    escaped."""
     err = f'<p class="error" role="alert">{esc(error)}</p>' if error else ""
-    aerr = f'<p class="error" role="alert">{esc(admin_error)}</p>' if admin_error else ""
-    opened = " open" if admin_error else ""
     body = (
         "<h1>ainegmcp izleme</h1>"
         f"{err}"
@@ -417,13 +414,6 @@ def login_page(
         '<label for="password">Şifre</label>'
         '<input id="password" name="password" type="password" autocomplete="current-password" required>'
         '<button type="submit">Giriş yap</button></form>'
-        f'<details class="admin-login"{opened}><summary>Admin olarak gir</summary>'
-        f'{aerr}<form method="post" action="{LOGIN_PATH}" class="login-form">'
-        '<label for="token">Admin token</label>'
-        '<input id="token" name="token" type="password" autocomplete="current-password" required>'
-        '<button type="submit">Admin girişi</button></form>'
-        '<p class="meta">Token, sunucudaki .env dosyasında AINEG_ADMIN_TOKEN değeridir.</p>'
-        "</details>"
     )
     return _page("ainegmcp izleme", body, header=False, main_class="login")
 
@@ -500,7 +490,7 @@ def _post_button(path: str, label: str, cls: str = "small") -> str:
 
 
 def _unowned_section(unowned: list[str], users: list[UserRow]) -> str:
-    open_users = [u for u in users if not u.disabled_at]
+    open_users = [u for u in users if not u.disabled_at and not u.is_admin]
     if not unowned or not open_users:
         return ""
     names = ", ".join(esc(n) for n in unowned)
@@ -531,7 +521,10 @@ def admin_page(
     if users:
         trs = ""
         for u in users:
-            if u.disabled_at:
+            if u.is_admin:
+                state = "Admin"
+                actions = ""
+            elif u.disabled_at:
                 state = f'Kapalı {_time(u.disabled_at)}'
                 actions = ""
             else:
