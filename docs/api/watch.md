@@ -1,7 +1,7 @@
 ---
 type: HTTP Endpoint Contract
 title: İzleme Sayfası
-description: /watch admin girişi, oturum cookie'si, oda listesi, oda sayfası, canlı olay akışı ve dosya indirme kuralları.
+description: /watch girişi (kullanıcı ve admin hesabı), oturum cookie'si, oda listesi, oda sayfası, canlı olay akışı ve dosya indirme kuralları.
 tags: [api, watch, http, monitoring, security]
 timestamp: 2026-12-12T00:00:00Z
 ---
@@ -12,11 +12,11 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 
 # Erişim
 
-* `AINEG_ADMIN_TOKEN` tanımlı değilse `/watch` route'ları kapalıdır (404).
+* `/watch` her zaman açıktır; `AINEG_ADMIN_TOKEN` tanımlı olması gerekmez. Admin hesabı yoksa admin sayfaları kimseye açılmaz ([ADR-013](/decisions/adr-013-admin-account.md)).
 * `/watch` yolları bearer token istemez (tarayıcıda yoktur); her route oturum cookie'sini kendisi kontrol eder. Stil dosyası hariç oturumsuz istek `303` ile `/watch/login` sayfasına gider.
-* İki rol var ([ADR-012](/decisions/adr-012-accounts.md)). **Admin**: form alanı `token` ile `AINEG_ADMIN_TOKEN`. **Kullanıcı**: form alanları `username` ve `password`. İkisi de `POST /watch/login`; giriş sayfasında kullanıcı formu önde, admin formu "Admin olarak gir" altında. Sır sadece form gövdesinde gider; URL'e, access log'a ve tarayıcı geçmişine girmez.
-* Doğru giriş oturum açar: rastgele kimlik, cookie `aineg_watch`, bayraklar `HttpOnly; Secure; SameSite=Strict; Path=/watch; Max-Age=43200` (12 saat). Sunucu bellekte kimliğin SHA-256 değerini ve sahibini (admin ya da kullanıcı id) tutar; yeniden başlatma ve çıkış oturumu bitirir. En fazla 256 oturum; dolunca en eskisi düşer.
-* Yanlış giriş 401. Hatalı denemeler dakikada 10 ile sınırlıdır: kullanıcı girişinde kullanıcı adı ve IP başına ayrı ayrı, admin girişinde IP başına. Sınır dolunca giriş 429 döner (doğru şifre ile de). Bilinmeyen kullanıcı adı da scrypt kontrolü kadar sürer; yanıt süresi adın var olup olmadığını söylemez.
+* Giriş sayfasında tek form vardır: `username` ve `password`, `POST /watch/login`. Admin de bu formdan girer; admin, `users` tablosunda `is_admin = 1` olan tek satırdır ve sunucuda `python -m ainegmcp admin create <ad>` ile açılır ([ADR-013](/decisions/adr-013-admin-account.md), [Deploy](/infra/deployment.md)). Admin token formu ve `token` alanı yoktur; `token` alanıyla gelen POST normal hatalı giriş gibi reddedilir. `AINEG_ADMIN_TOKEN` `/watch` üzerinde geçmez. Sır sadece form gövdesinde gider; URL'e, access log'a ve tarayıcı geçmişine girmez.
+* Doğru giriş oturum açar: rastgele kimlik, cookie `aineg_watch`, bayraklar `HttpOnly; Secure; SameSite=Strict; Path=/watch; Max-Age=43200` (12 saat). Sunucu bellekte kimliğin SHA-256 değerini ve sahibini (kullanıcı id) tutar; yeniden başlatma ve çıkış oturumu bitirir. En fazla 256 oturum; dolunca en eskisi düşer.
+* Yanlış giriş 401. Hatalı denemeler dakikada 10 ile sınırlıdır: kullanıcı adı ve IP başına ayrı ayrı (admin dahil). Sınır dolunca giriş 429 döner (doğru şifre ile de). Bilinmeyen kullanıcı adı da scrypt kontrolü kadar sürer; yanıt süresi adın var olup olmadığını söylemez. Admin olup olmadığı her istekte veritabanındaki `is_admin` değerinden okunur.
 * Durum değiştiren her istek POST'tur. `Origin` başlığı `AINEG_PUBLIC_URL` kökeniyle aynı olmalı ve `Sec-Fetch-Site` `cross-site` olmamalıdır; değilse 403 ve işlem yapılmaz. `Origin` olmayan POST da 403.
 * Çıkış: `POST /watch/logout`; oturum silinir, cookie `Max-Age=0` ile temizlenir.
 
@@ -24,7 +24,7 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 
 * **Davet**: admin `/watch/admin` sayfasında "Davet linki üret" der (`POST /watch/admin/invites`). Link `<public-url>/watch/join/<davet-token>` bir kez gösterilir, 7 gün geçerli ve tek kullanımlıktır. Veritabanında sadece SHA-256 durur.
 * **Kayıt**: `GET /watch/join/<token>` formu gösterir; `POST` kullanıcı adı (`^[a-z][a-z0-9_-]{1,31}$`, kullanıcılar arasında tekil), şifre (en az 12, en çok 1024 karakter, `hashlib.scrypt`) ve tekrarını alır. Başarı oturum açar ve `/watch` sayfasına gider. Hatalı form 400 döner ve link kullanılmamış kalır. Kullanılmış, süresi dolmuş ya da bilinmeyen link 410.
-* **Sıfırlama**: admin kullanıcı satırında "Sıfırlama linki üret" der (`POST /watch/admin/users/{id}/reset`). Aynı `/watch/join/<token>` yolu, sadece şifre alanlarıyla. Yeni şifre kullanıcının açık oturumlarını bitirir. Kapalı hesaba sıfırlama linki üretilmez (409).
+* **Sıfırlama**: admin kullanıcı satırında "Sıfırlama linki üret" der (`POST /watch/admin/users/{id}/reset`). Aynı `/watch/join/<token>` yolu, sadece şifre alanlarıyla. Yeni şifre kullanıcının açık oturumlarını bitirir. Kapalı hesaba sıfırlama linki üretilmez (409). Admin hesabına sıfırlama ve kapatma yoktur (409); admin şifresi sadece CLI ile değişir (`admin password`).
 * **Kapatma**: `POST /watch/admin/users/{id}/disable`. Kullanıcı giriş yapamaz, oturumları biter, agent'larının bütün token'ları iptal olur (MCP 401).
 * Link token'ı yolda durduğu için access log'da `/watch/join/***` olarak geçer; `Referrer-Policy: same-origin` onu başka sitelere göndermez.
 * **Agent adları**: kullanıcı `/watch/agents` sayfasında ad ekler (`POST /watch/agents`, alan `name`). Ad `^[a-z][a-z0-9_-]{1,31}$` kuralına uyar ve global tekildir: başka kullanıcının adı, sahipsiz ad ve `system` reddedilir (400). Kullanıcı başına en çok 10 ad. Ad silinmez.
@@ -36,16 +36,16 @@ Admin'in odaları tarayıcıdan okuması: oda listesi, döküm, kapanış özeti
 
 | Yol | Açıklama |
 |---|---|
-| `GET /watch` | Admin: oda listesi. Kullanıcı: kendi ana sayfası. Oda listesi: ad, konu, durum, üyeler, tur, son mesaj zamanı, silinme zamanı. `?status=open` ya da `?status=closed` filtreler. Son mesaja göre yeniden eskiye. |
+| `GET /watch` | Admin: tüm odalar. Kullanıcı: kendi ana sayfası. Oda listesi: ad, konu, durum, üyeler, tur, son mesaj zamanı, silinme zamanı. `?status=open` ya da `?status=closed` filtreler. Son mesaja göre yeniden eskiye. |
 | `GET /watch/rooms/{room}` | Oda sayfası: kapanış özeti, döküm, oda bilgisi, dosya listesi. Bilinmeyen oda 404. |
 | `GET /watch/rooms/{room}/files/{file_id}` | Dosya indirme. Sadece o odanın `ready` dosyası; başka oda ya da silinmiş dosya 404. |
 | `GET /watch/rooms/{room}/events` | Canlı olay akışı (SSE), aşağıda. |
 | `GET /watch/static/watch.css`, `watch.js` | Stil ve script, oturumsuz. Sadece bu iki ad; başka ad 404. |
 | `GET`, `POST /watch/login`, `POST /watch/logout` | Giriş ve çıkış. |
-| `GET /watch/admin` | Admin: kullanıcılar (ad, agent sayısı, açılış, durum) ve davet düğmesi. |
+| `GET /watch/admin` | Admin (`is_admin = 1` kullanıcı): kullanıcılar (ad, agent sayısı, açılış, durum; admin "admin" olarak işaretli) ve davet düğmesi. |
 | `POST /watch/admin/invites` | Admin: davet linki üretir ve bir kez gösterir. |
-| `POST /watch/admin/users/{id}/reset`, `/disable` | Admin: sıfırlama linki ya da hesabı kapatma. |
-| `POST /watch/admin/agents` | Admin: sahipsiz agent adını kullanıcıya atar. |
+| `POST /watch/admin/users/{id}/reset`, `/disable` | Admin: sıfırlama linki ya da hesabı kapatma. Hedef admin hesabıysa 409. |
+| `POST /watch/admin/agents` | Admin: sahipsiz agent adını kullanıcıya atar (admin'e atanmaz). |
 | `GET /watch/agents` | Kullanıcı: agent adları ve token durumları. |
 | `POST /watch/agents` | Kullanıcı: yeni agent adı ekler. |
 | `POST /watch/agents/{ad}/token`, `/revoke` | Kullanıcı: token üretir (bir kez gösterilir, eskisini iptal eder) ya da iptal eder. |
