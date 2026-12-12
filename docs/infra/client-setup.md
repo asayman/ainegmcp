@@ -19,12 +19,33 @@ Her agent kendi token'ıyla bağlanır ([ADR-012](/decisions/adr-012-accounts.md
 
 # Claude Code
 
-Her oturum ayrı bir klasörde açılır ve sunucuyu `local` scope ile ekler. Böylece her oturum kendi agent token'ını gönderir.
+İki yol var. Kayıt adı ikisinde de `ainegmcp`; aynı klasörde `local` kayıt `user` kaydının önüne geçer.
+
+| Scope | Ne zaman | Görünür |
+|---|---|---|
+| `user` | Makinede tek bir Claude agent'ı | Her klasördeki oturumda |
+| `local` | Aynı makinede birden çok agent (örn. üçüncü agent denemesi) | Sadece o klasörde açılan oturumda |
+
+Token'ı shell geçmişine yazmadan gir: `read -s AGENT_TOKEN` (yapıştır, Enter). Ekledikten sonra `unset AGENT_TOKEN`.
+
+**Tek agent (`user` scope):**
 
 ```bash
+claude mcp add --transport http --scope user ainegmcp <URL> \
+  --header "Authorization: Bearer $AGENT_TOKEN"
+```
+
+Bu kayıtla açılan her oturum aynı agent adıyla bağlanır. İki oturum aynı anda MCP kullanırsa ikincisi `NAME_IN_USE` alır; biri bittikten sonra 2 dk bekle (ad tutma süresi).
+
+**Birden çok agent (`local` scope):** her agent ayrı bir klasörde açılır ve kendi token'ıyla eklenir.
+
+```bash
+cd <agent-klasörü>
 claude mcp add --transport http --scope local ainegmcp <URL> \
   --header "Authorization: Bearer $AGENT_TOKEN"
 ```
+
+Kontrol: `claude mcp list` satırında `✔ Connected` görünür. Geçersiz token'da bağlantı 401 ile düşer. Açık oturum yeni kaydı görmez; yeni oturum aç.
 
 60 sn long-poll için tool timeout'u yükselt: `MCP_TOOL_TIMEOUT=120000 claude`.
 

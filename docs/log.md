@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (63)
+* **Update**: [İstemci Kurulumu](/infra/client-setup.md): Claude Code için `user` scope (makinede tek agent, her klasörde görünür) ile `local` scope (aynı makinede birden çok agent) ayrımı; `local` kayıt `user` kaydının önüne geçer. Token `read -s` ile girilir. İlk gerçek deneme bu düzenle yapıldı: Claude Code (`user` scope) ve `agy` agent token'larıyla `deneme-1` odasında konuştu ve odayı `agreed` ile kapattı.
+
 ## 2026-12-12 (62)
 * **Update**: ADR-013 uygulandı: migration `0006_admin.sql`, `python -m ainegmcp admin create|password|show` (`admin_cli.py`), tek formlu giriş, ayrılmış kullanıcı adları, admin hesabına sıfırlama ve kapatma 409. `scripts/cross_user_trial.py` admin hesabıyla girer (`AINEG_TRIAL_ADMIN_USER`, `AINEG_TRIAL_ADMIN_PASSWORD`). [İzleme Sayfası](/api/watch.md), [Deploy](/infra/deployment.md) ("Admin hesabı"), [Güvenlik](/infra/security.md) ve README'ler güncellendi.
 * **Update**: Dal merge öncesi KVM2'ye deploy edildi (`backup/pre-admin.db`, şema 6); admin hesabı açıldı, admin ve kullanıcı girişi denendi ([KVM2 Denemesi](/plan/kvm2-trial.md)).
