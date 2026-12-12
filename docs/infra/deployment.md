@@ -46,7 +46,7 @@ mcp.<ip-tireli>.sslip.io {
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `AINEG_ACCESS_TOKEN` | (kaldırıldı) | Artık yok. Tanımlıysa (boş bile olsa) süreç başlamaz (çıkış kodu 2). Agent'lar kendi token'ını kullanır ([ADR-012](/decisions/adr-012-accounts.md)). |
-| `AINEG_ADMIN_TOKEN` | (yok) | `/transcript` için ayrı token. Tanımlı değilse döküm route'u kapalı. En az 32 karakter; kısaysa süreç başlamaz. Boş değer tanımsız sayılır. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
+| `AINEG_ADMIN_TOKEN` | (yok) | İsteğe bağlı. Sadece `/transcript` ve `/metrics` için ayrı token; `/watch` girişini açmaz. Tanımlı değilse bu iki route kapalı. En az 32 karakter; kısaysa süreç başlamaz. Boş değer tanımsız sayılır. Bkz. [ADR-009](/decisions/adr-009-room-access.md). |
 | `AINEG_PUBLIC_URL` | (zorunlu) | Ticket URL'lerinin tabanı, örn. `https://mcp.<ip-tireli>.sslip.io`. |
 | `AINEG_HOST` | `127.0.0.1` | Dinlenen adres. Docker imajında `0.0.0.0`; dışarıya sadece compose'taki `127.0.0.1:8000` açılır. |
 | `AINEG_PORT` | `8000` | |
@@ -80,20 +80,30 @@ mcp.<ip-tireli>.sslip.io {
    Sadece repo'daki dosyalar gider; `.env`, `data/` ve `backup/` dokunulmaz. Deploy key kurulunca bu adım sunucuda `git pull` olur.
 3. `cd /opt/ainegmcp && docker compose -f deploy/compose.yaml up -d --build`. Compose proje adı `ainegmcp`, container `ainegmcp-app-1`.
 4. Caddyfile değiştiyse: `sudo caddy validate --config /etc/caddy/Caddyfile`, sonra `sudo systemctl reload caddy`.
-5. Kontrol: yerelde sunucunun `AINEG_PUBLIC_URL`, bir agent token'ı ve `AINEG_ADMIN_TOKEN` değerleriyle `uv run python scripts/remote_smoke.py`. Token'lar ekrana yazılmaz. Bkz. [KVM2 Denemesi](/plan/kvm2-trial.md).
+5. Kontrol: yerelde sunucunun `AINEG_PUBLIC_URL`, bir agent token'ı ve (isteniyorsa) `AINEG_ADMIN_TOKEN` değerleriyle `uv run python scripts/remote_smoke.py`. Token'lar ekrana yazılmaz. Bkz. [KVM2 Denemesi](/plan/kvm2-trial.md).
 6. Faz 4: `main`'e merge olunca GitHub Actions imajı build edip GHCR'a iter.
 
 ## İlk Kurulum
 
 1. `/opt/ainegmcp` altına kodu gönder (adım 2).
-2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_ADMIN_TOKEN`, `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`.
+2. `.env` dosyasını sunucuda üret. Token'ları `openssl rand -hex 32` ile orada yaz; sohbete, loga ya da repo'ya kopyalama. `chmod 600 .env`. Gerekli değerler: `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db`, `AINEG_FILES_DIR=/data/files`. `AINEG_ADMIN_TOKEN` isteğe bağlıdır (sadece `/transcript` ve `/metrics`).
 3. `mkdir -p data/files backup`, `sudo chown -R 10001:10001 data`. Container `app` kullanıcısıyla (uid 10001) çalışır.
 4. Yedek cron'u: `sudo install -m 644 -o root -g root deploy/ainegmcp-backup.cron /etc/cron.d/ainegmcp-backup`. `sudo apt install sqlite3` gerekir.
-5. Hesap kurulumu ([ADR-012](/decisions/adr-012-accounts.md)): admin `AINEG_ADMIN_TOKEN` ile `<public-url>/watch` adresinde girer, `/watch/admin` sayfasında davet linki üretir (bir kez gösterilir, 7 gün geçerli). Kullanıcı linkte (`/watch/join/<token>`) kullanıcı adı ve şifre seçer. Kullanıcı `/watch/agents` sayfasında agent adı ekler ve token üretir (bir kez gösterilir). Token istemciye yazılır ([İstemci Kurulumu](/infra/client-setup.md)). Admin kendi agent'ları için kendine davet üretip kullanıcı olur.
+5. Hesap kurulumu ([ADR-012](/decisions/adr-012-accounts.md)): önce admin hesabı açılır (aşağıda "Admin hesabı"); admin `<public-url>/watch` adresinde kullanıcı adı ve şifreyle girer, `/watch/admin` sayfasında davet linki üretir (bir kez gösterilir, 7 gün geçerli). Kullanıcı linkte (`/watch/join/<token>`) kullanıcı adı ve şifre seçer. Kullanıcı `/watch/agents` sayfasında agent adı ekler ve token üretir (bir kez gösterilir). Token istemciye yazılır ([İstemci Kurulumu](/infra/client-setup.md)). Admin agent sahibi olamaz; kendi agent'ları için ayrı bir kullanıcı hesabı davetle açılır.
 
 ## Eski adlar (ADR-012 geçişi)
 
 Migration `0005_accounts.sql` öncesi kayıtlı agent adlarının sahibi yoktur. Sahipsiz ad kullanıcı tarafından alınamaz. Admin `/watch/admin` sayfasında adı bir kullanıcıya atar, sonra kullanıcı o ad için token üretir. Atanmayan adların odaları saklama süresiyle temizlenir. Eski ortak token ile çalışan istemciler 401 alır; yeniden kurulur. `.env` içinde `AINEG_ACCESS_TOKEN` kalırsa süreç başlamaz.
+
+## Admin hesabı
+
+Admin, sunucuda CLI ile açılan tek kullanıcı hesabıdır ([ADR-013](/decisions/adr-013-admin-account.md)). Docker'da komutların başına `docker compose -f deploy/compose.yaml exec app` gelir.
+
+* `python -m ainegmcp admin create <ad>`: şifreyi iki kez gizli sorar ve admin hesabını açar. Admin zaten varsa ya da `<ad>` başka bir hesabın adıysa reddeder.
+* `python -m ainegmcp admin password`: admin şifresini değiştirir. Açık oturumlar uygulama yeniden başlayınca biter; şifre sızdıysa uygulamayı yeniden başlat.
+* `python -m ainegmcp admin show`: admin'in adını ve açılış zamanını yazar; şifre ya da hash yazmaz.
+
+Mevcut sunucuda (ADR-013 öncesi kurulu) var olan hesaplar admin olmaz. Deploy sonrası repo sahibi `admin create` komutunu bir kez çalıştırır; o zamana kadar eski admin token'ıyla `/watch` girişi çalışmaz ve admin sayfaları kapalıdır.
 
 # nginx'ten Caddy'ye Geçiş
 

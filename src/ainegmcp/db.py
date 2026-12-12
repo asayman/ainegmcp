@@ -145,6 +145,7 @@ class User:
     password_hash: str
     created_at: str
     disabled_at: str | None
+    is_admin: int = 0  # ADR-013: 1 for the single admin account
 
 
 @dataclass(frozen=True, slots=True)
@@ -1015,12 +1016,16 @@ async def delete_expired_tickets(conn: Conn) -> int:
 # Functions here take hashes, never plain passwords or tokens: see accounts.py.
 
 
-async def create_user(conn: Conn, username: str, password_hash: str) -> User:
-    """Insert a user. Raises sqlite3.IntegrityError if the username is taken."""
+async def create_user(
+    conn: Conn, username: str, password_hash: str, *, is_admin: bool = False
+) -> User:
+    """Insert a user. Raises sqlite3.IntegrityError if the username is taken, or
+    if `is_admin` and an admin exists (index `users_one_admin`, ADR-013)."""
     row = await _one(
         conn,
-        "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?) RETURNING *",
-        (username, password_hash, utcnow()),
+        "INSERT INTO users (username, password_hash, created_at, is_admin) "
+        "VALUES (?, ?, ?, ?) RETURNING *",
+        (username, password_hash, utcnow(), int(is_admin)),
     )
     assert row is not None
     return _user(row)
@@ -1033,6 +1038,12 @@ async def get_user(conn: Conn, user_id: int) -> User | None:
 
 async def get_user_by_name(conn: Conn, username: str) -> User | None:
     row = await _one(conn, "SELECT * FROM users WHERE username = ?", (username,))
+    return _user(row) if row else None
+
+
+async def get_admin(conn: Conn) -> User | None:
+    """The admin account (ADR-013), or None if there is none."""
+    row = await _one(conn, "SELECT * FROM users WHERE is_admin = 1")
     return _user(row) if row else None
 
 
@@ -1119,8 +1130,9 @@ async def claim_agent(conn: Conn, name: str, user_id: int) -> Agent | None:
     """Give a new agent name to the user.
 
     Returns the agent, or None if the name already exists: owned by anyone,
-    unowned (registered before accounts) or `system`. An unowned name goes to
-    a user only through `assign_agent_owner` (admin).
+    unowned (registered before accounts) or `system`, or if the user is the
+    admin (ADR-013: the admin owns no agents). An unowned name goes to a user
+    only through `assign_agent_owner` (admin).
     """
     if name == SYSTEM_AGENT:
         return None
@@ -1128,22 +1140,28 @@ async def claim_agent(conn: Conn, name: str, user_id: int) -> Agent | None:
     row = await _one(
         conn,
         """
-        INSERT INTO agents (name, created_at, last_seen, owner_id) VALUES (?, ?, ?, ?)
+        INSERT INTO agents (name, created_at, last_seen, owner_id)
+        SELECT ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = ? AND is_admin = 1)
         ON CONFLICT (name) DO NOTHING
         RETURNING *
         """,
-        (name, now, now, user_id),
+        (name, now, now, user_id, user_id),
     )
     return _agent(row) if row else None
 
 
 async def assign_agent_owner(conn: Conn, name: str, user_id: int) -> Agent | None:
-    """Admin: give an existing unowned name to the user. None if not unowned or `system`."""
+    """Admin: give an existing unowned name to the user.
+
+    None if the name is not unowned, is `system`, or the user is the admin.
+    """
     row = await _one(
         conn,
         "UPDATE agents SET owner_id = ? WHERE name = ? AND owner_id IS NULL AND name != ? "
+        "AND NOT EXISTS (SELECT 1 FROM users WHERE id = ? AND is_admin = 1) "
         "RETURNING *",
-        (user_id, name, SYSTEM_AGENT),
+        (user_id, name, SYSTEM_AGENT, user_id),
     )
     return _agent(row) if row else None
 

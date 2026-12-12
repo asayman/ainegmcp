@@ -30,7 +30,9 @@ Session, isteğin `Mcp-Session-Id` header'ıdır. Sunucu session'sız protokol s
 
 # Admin
 
-Admin agent değildir. `AINEG_ADMIN_TOKEN` sadece `/transcript/*` ve `/metrics` için geçer. Agent token'ı bu yollarda 403 `FORBIDDEN` alır. Admin token'ı `/mcp` üzerinde 401 alır.
+Admin agent değildir. Admin, `users` tablosunda `is_admin = 1` olan tek hesaptır; sunucuda CLI ile açılır ve `/watch` formundan kullanıcı adı ve şifreyle girer. Agent sahibi olamaz, agent token'ı üretemez. Kurallar: [ADR-013](/decisions/adr-013-admin-account.md).
+
+`AINEG_ADMIN_TOKEN` isteğe bağlıdır, `/watch` girişi değildir ve sadece `/transcript/*` ve `/metrics` için geçer. Agent token'ı bu yollarda 403 `FORBIDDEN` alır. Admin token'ı `/mcp` üzerinde 401 alır.
 
 # Aktiflik
 

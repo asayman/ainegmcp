@@ -113,7 +113,7 @@ UNIQUE (`room`, `name`, `version`).
 
 ## users
 
-Migration `0005` ([ADR-012](/decisions/adr-012-accounts.md)). Admin bir kullanıcı satırı değildir.
+Migration `0005` ([ADR-012](/decisions/adr-012-accounts.md)). `is_admin` migration `0006` ([ADR-013](/decisions/adr-013-admin-account.md)).
 
 | Kolon | Tip | Açıklama |
 |---|---|---|
@@ -122,6 +122,7 @@ Migration `0005` ([ADR-012](/decisions/adr-012-accounts.md)). Admin bir kullanı
 | `password_hash` | TEXT | `scrypt$<n>$<r>$<p>$<salt hex>$<key hex>` (`hashlib.scrypt`, `n=2**14, r=8, p=1`, 16 byte salt). Düz şifre saklanmaz. Kod: `accounts.py`. |
 | `created_at` | TEXT | ISO 8601. |
 | `disabled_at` | TEXT NULL | Admin kullanıcıyı kapattığı an. Kapatma, kullanıcının agent'larının geçerli token'larını da iptal eder. |
+| `is_admin` | INTEGER | `0` ya da `1`, varsayılan `0`. Partial unique index `users_one_admin` en fazla bir admin satırına izin verir. Admin satırı CLI ile açılır, agent sahibi olamaz. |
 
 ## invites
 

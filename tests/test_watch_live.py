@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from conftest import ADMIN_TOKEN, serve
+from conftest import ADMIN_PASSWORD, ADMIN_TOKEN, ADMIN_USER, create_admin, serve
 
 ORIGIN = "http://localhost:8000"  # conftest public_url
 from mcp_helpers import client, ok
@@ -25,13 +25,16 @@ EVENTS = "/watch/rooms/konu/events"
 async def live(tmp_path: Path) -> AsyncIterator[tuple[str, Any]]:
     apps: list[Any] = []
     async with serve(tmp_path, apps=apps, admin_token=ADMIN_TOKEN) as url:
+        await create_admin(url)
         yield url, apps[0]
 
 
 async def _session(base: str) -> str:
     async with httpx2.AsyncClient(base_url=base) as http:
         r = await http.post(
-            "/watch/login", data={"token": ADMIN_TOKEN}, headers={"Origin": ORIGIN}
+            "/watch/login",
+            data={"username": ADMIN_USER, "password": ADMIN_PASSWORD},
+            headers={"Origin": ORIGIN},
         )
     assert r.status_code == 303
     return r.cookies[COOKIE]
@@ -112,8 +115,8 @@ async def test_events_need_session_and_room(live: tuple[str, Any]) -> None:
     assert (await _get(url, EVENTS, sid)).status_code == 404
 
 
-async def test_closed_without_admin_token(base_url: str) -> None:
-    assert (await _get(base_url, EVENTS)).status_code == 404
+async def test_events_without_admin_token_need_session(base_url: str) -> None:
+    assert (await _get(base_url, EVENTS)).status_code == 401  # mounted (ADR-013)
 
 
 async def test_new_message_arrives_as_event(live: tuple[str, Any]) -> None:

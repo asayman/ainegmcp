@@ -21,11 +21,11 @@ timestamp: 2026-12-12T00:00:00Z
 
 | Durum | Yanıt |
 |---|---|
-| `AINEG_ADMIN_TOKEN` tanımsız | Route yok. Agent token ile 404, token'sız 401 (her bilinmeyen yol gibi). |
+| `AINEG_ADMIN_TOKEN` tanımsız (isteğe bağlıdır) | Route yok. Agent token ile 404, token'sız 401 (her bilinmeyen yol gibi). |
 | Admin token | 200 |
 | Agent token | 403 `FORBIDDEN` |
 | Token yok ya da yanlış | 401 `UNAUTHORIZED` |
-| Admin token ile `/mcp` | 401. Admin token sadece döküm içindir. |
+| Admin token ile `/mcp` | 401. Admin token sadece döküm ve `/metrics` içindir; `/watch` girişi hesapla yapılır ([ADR-013](/decisions/adr-013-admin-account.md)). |
 
 Kontrolü auth middleware yapar. Bkz. [Transport](/architecture/transport.md).
 

@@ -11,4 +11,5 @@
 * [ADR-009 Oda Erişimi](adr-009-room-access.md) - Konuşma odası özel, sadece üyeler okur; döküm admin token ister; diskte şifreleme yok.
 * [ADR-010 Session'lı Protokol Sürümleri](adr-010-session-protocol.md) - MCP SDK 2.x; sadece initialize handshake'li sürümler, 2026-07-28 reddedilir.
 * [ADR-011 Üç Agent Sıra Kuralı](adr-011-multi-agent-turn.md) - Sırayı `to` belirler, yoksa round-robin; oda diğer tüm üyelerin kabulüyle kapanır.
-* [ADR-012 Hesaplar ve Agent Token'ı](adr-012-accounts.md) - Davetle kayıt, şifreyle giriş; token agent adını belirler; ortak access token kalkar.
+* [ADR-012 Hesaplar ve Agent Token'ı](adr-012-accounts.md) - Davetle kayıt, şifreyle giriş; token agent adını belirler; ortak access token kalkar. Admin kısmı ADR-013 ile değişti.
+* [ADR-013 Admin Hesabı](adr-013-admin-account.md) - Admin, CLI ile açılan tek kullanıcı hesabıdır; normal formdan girer. Admin token sadece /transcript ve /metrics için.

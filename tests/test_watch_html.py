@@ -52,7 +52,7 @@ def _all_pages() -> list[str]:
         w.rooms_page([], w.RoomCounts(0, 0), None),
         w.room_page(_page(messages=[_msg()])),
         w.not_found_page("x"),
-        w.login_page(admin_error="bad", username="u"),
+        w.login_page("bad", username="u"),
         w.join_page("register"),
         w.join_page("reset", username="bob", error="bad"),
         w.link_invalid_page(),
@@ -151,7 +151,7 @@ def test_account_pages_escape():
         w.join_page("reset", username=EVIL, error=EVIL),
         w.join_page("register", username=EVIL),
         w.not_found_page(EVIL, user=True),
-        w.login_page(EVIL, username=EVIL, admin_error=EVIL),
+        w.login_page(EVIL, username=EVIL),
     ]
     for doc in docs:
         assert EVIL not in doc and "<script>" not in doc
@@ -171,10 +171,10 @@ def test_join_page_forms():
 
 def test_login_page_layout():
     doc = w.login_page()
-    assert 'name="username"' in doc and 'name="password"' in doc and 'name="token"' in doc
-    assert doc.count(f'action="{w.LOGIN_PATH}"') == 2
-    assert "<details" in doc and "<details class=\"admin-login\" open" not in doc
-    assert " open>" in w.login_page(admin_error="x")
+    assert 'name="username"' in doc and 'name="password"' in doc
+    # ADR-013: one form; the admin token form is gone.
+    assert 'name="token"' not in doc and "<details" not in doc
+    assert doc.count(f'action="{w.LOGIN_PATH}"') == 1
 
 
 def test_once_box_only_with_new_link():

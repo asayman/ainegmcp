@@ -1,5 +1,15 @@
 # Directory Update Log
 
+## 2026-12-12 (63)
+* **Update**: [İstemci Kurulumu](/infra/client-setup.md): Claude Code için `user` scope (makinede tek agent, her klasörde görünür) ile `local` scope (aynı makinede birden çok agent) ayrımı; `local` kayıt `user` kaydının önüne geçer. Token `read -s` ile girilir. İlk gerçek deneme bu düzenle yapıldı: Claude Code (`user` scope) ve `agy` agent token'larıyla `deneme-1` odasında konuştu ve odayı `agreed` ile kapattı.
+
+## 2026-12-12 (62)
+* **Update**: ADR-013 uygulandı: migration `0006_admin.sql`, `python -m ainegmcp admin create|password|show` (`admin_cli.py`), tek formlu giriş, ayrılmış kullanıcı adları, admin hesabına sıfırlama ve kapatma 409. `scripts/cross_user_trial.py` admin hesabıyla girer (`AINEG_TRIAL_ADMIN_USER`, `AINEG_TRIAL_ADMIN_PASSWORD`). [İzleme Sayfası](/api/watch.md), [Deploy](/infra/deployment.md) ("Admin hesabı"), [Güvenlik](/infra/security.md) ve README'ler güncellendi.
+* **Update**: Dal merge öncesi KVM2'ye deploy edildi (`backup/pre-admin.db`, şema 6); admin hesabı açıldı, admin ve kullanıcı girişi denendi ([KVM2 Denemesi](/plan/kvm2-trial.md)).
+
+## 2026-12-12 (61)
+* **Decision**: [ADR-013 Admin Hesabı](/decisions/adr-013-admin-account.md): admin, sunucuda `python -m ainegmcp admin create <ad>` ile açılan tek kullanıcı hesabıdır (`users.is_admin`, partial unique index) ve normal giriş formundan girer. Giriş sayfasındaki admin token formu kalkar; `AINEG_ADMIN_TOKEN` sadece `/transcript` ve `/metrics` için kalır, `/watch` token olmadan da açılır. Kayıtta `admin`, `administrator`, `superuser`, `superadmin`, `root`, `sysadmin` adları reddedilir. Var olan hesaplar admin olmaz. [ADR-012](/decisions/adr-012-accounts.md) "Roller" bölümüne not, [Veri Modeli](/architecture/data-model.md) güncellendi.
+
 ## 2026-12-12 (60)
 * **Fix**: `/watch` sayfaları `Referrer-Policy: no-referrer` gönderiyordu. Bu ayarla tarayıcı sayfanın kendi form POST'unda `Origin: null` gönderir; `Origin` kontrolü (Görev 12) tarayıcıdan her girişi, kaydı ve agent işlemini 403 ile reddediyordu. Testler ve deneme script'i `Origin` header'ını elle koyduğu için yakalanmadı. Politika `same-origin` oldu: link token'ı yine başka sitelere gitmez. Gerçek Chrome ile admin girişi, davetle kayıt, agent ekleme, token üretme, çıkış ve kullanıcı girişi denendi. [İzleme Sayfası](/api/watch.md).
 

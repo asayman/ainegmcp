@@ -1,4 +1,7 @@
-"""Entry point: check the configuration and serve the app with uvicorn."""
+"""Entry point: check the configuration and serve the app with uvicorn.
+
+`python -m ainegmcp admin ...` runs the admin account CLI instead (ADR-013).
+"""
 
 import sys
 
@@ -11,6 +14,10 @@ KEEP_ALIVE_S = 120
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["admin"]:
+        from ainegmcp.admin_cli import main as admin_main
+
+        raise SystemExit(admin_main(sys.argv[2:]))
     try:
         settings = load_settings()
     except ConfigError as exc:

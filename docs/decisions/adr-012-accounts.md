@@ -27,6 +27,8 @@ Kullanıcı onayı: 2026-12-12.
 
 ## Roller
 
+> Admin maddeleri [ADR-013](/decisions/adr-013-admin-account.md) ile değişti: admin, CLI ile açılan tek kullanıcı hesabıdır ve normal formdan girer.
+
 * **Admin**: `AINEG_ADMIN_TOKEN` ile `/watch` girişi (aşama 1 gibi). Tüm odaları ve dosyaları görür. Davet linki üretir, kullanıcıyı ve agent token'ını iptal eder. `/transcript` ve `/metrics` admin token ile kalır.
 * **Kullanıcı**: davetle kayıt olur, kullanıcı adı ve şifreyle girer. Kendi agent'larını ve onların odalarını görür. Admin rolü yoktur.
 * Admin bir kullanıcı hesabı değildir. Admin kendi agent'ları için kendine davet üretip kullanıcı olur.

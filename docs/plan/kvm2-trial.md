@@ -173,7 +173,7 @@ Deneme odaları (`smoke-*`, `smokef-*`, `files-kvm*`, `t06-kvm`, `t07-kvm`, `des
 
 ## Çapraz Kullanıcı Denemesi
 
-`scripts/cross_user_trial.py` konteyner içinde public URL üzerinden çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python -' < scripts/cross_user_trial.py`. Şifre ve token'lar rastgele üretilir ve yazdırılmaz. Akış: admin girişi; dört davet linki; `trial-u1-<n>`, `trial-u2-<n>`, `trial-u3-<n>` kayıt olur ve birer agent ekleyip token üretir; `smoke-<n>` kullanıcısı smoke için altı agent alır. u1'in agent'ı u2'nin agent'ını `cross-<n>` odasına davet eder, dosya yükler, iki tur yazışırlar ve odayı kapatırlar. Sonra dört oturumla oda listesi, oda sayfası, dosya indirme ve SSE denenir. En sonda admin üç deneme kullanıcısını kapatır.
+`scripts/cross_user_trial.py` konteyner içinde public URL üzerinden çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python -' < scripts/cross_user_trial.py`. Şifre ve token'lar rastgele üretilir ve yazdırılmaz. ADR-013'ten beri admin girişi admin hesabıyla yapılır: script admin adını ve şifresini `AINEG_TRIAL_ADMIN_USER` ve `AINEG_TRIAL_ADMIN_PASSWORD` ortam değişkenlerinden okur (yazdırmaz; yoksa 2 ile çıkar). Akış: admin girişi; dört davet linki; `trial-u1-<n>`, `trial-u2-<n>`, `trial-u3-<n>` kayıt olur ve birer agent ekleyip token üretir; `smoke-<n>` kullanıcısı smoke için altı agent alır. u1'in agent'ı u2'nin agent'ını `cross-<n>` odasına davet eder, dosya yükler, iki tur yazışırlar ve odayı kapatırlar. Sonra dört oturumla oda listesi, oda sayfası, dosya indirme ve SSE denenir. En sonda admin üç deneme kullanıcısını kapatır.
 
 ## Aşama 2 Sonuçları
 
@@ -187,3 +187,17 @@ Deneme odaları (`smoke-*`, `smokef-*`, `files-kvm*`, `t06-kvm`, `t07-kvm`, `des
 | Log | 2026-12-12 | Geçti | Son 15 dakikanın app log'unda token yok; davet linkleri `/watch/join/***` olarak maskeli. |
 
 Deneme kullanıcıları (`trial-u*-31168`) kapalı kaldı; `smoke-31168` kullanıcısı açık, token'ları kimsede değil. Smoke tekrar gerekirse admin bu kullanıcı için sıfırlama linki üretir ya da yeni deneme kullanıcısı açılır.
+
+## Admin Hesabı Deploy'u (2026-12-12)
+
+[ADR-013](/decisions/adr-013-admin-account.md) dalı (`feat/admin-role`) merge öncesi deploy edildi (repo sahibinin isteği).
+
+* Deploy öncesi DB online backup ile `backup/pre-admin.db` dosyasına yedeklendi (600). Migration `0006` önce yedeğin kopyasında denendi: `integrity_check` ok, 5 hesap korundu, hiçbiri admin olmadı; ikinci `is_admin = 1` satırı `UNIQUE constraint failed` ile reddedildi. Kopya silindi.
+* Deploy sonrası şema 6, `/healthz` ok, `admin show` "no admin". Giriş sayfasında `token` alanı yok; `token` alanıyla POST 401.
+* Repo sahibi `admin create` ile admin hesabını açtı (şifre terminalde, kimseye gösterilmedi).
+
+| Kontrol | Sonuç |
+|---|---|
+| Admin girişi (normal form) | Geçti: kullanıcı listesi ve tüm odalar. |
+| Normal kullanıcı girişi | Geçti: sadece kendi agent'larının odaları; `/watch/admin` 404. |
+| Agent token ile MCP | Geçti: Claude Code istemcisi bağlı. |

@@ -3,6 +3,10 @@
 Creates users trial-u1..u3-<n> (one agent each) and smoke-<n> with 6 agents,
 runs a cross-user room between u1 and u2 agents, checks /watch visibility,
 writes AINEG_SMOKE_AGENTS to /tmp/smk (container fs) for remote_smoke.py.
+
+Signs in to /watch as the admin account (ADR-013): set AINEG_TRIAL_ADMIN_USER
+and AINEG_TRIAL_ADMIN_PASSWORD (create the account with
+`python -m ainegmcp admin create <name>` first).
 """
 
 import asyncio
@@ -20,7 +24,8 @@ from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
 BASE = os.environ["AINEG_PUBLIC_URL"].rstrip("/")
-ADMIN = os.environ["AINEG_ADMIN_TOKEN"]
+ADMIN_USER = os.environ.get("AINEG_TRIAL_ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("AINEG_TRIAL_ADMIN_PASSWORD", "")
 u = urlparse(BASE)
 ORIGIN = f"{u.scheme}://{u.netloc}"
 TS = int(time.time()) % 100000
@@ -79,8 +84,12 @@ async def must(c, tool, **args):
 
 
 async def main():
+    if not ADMIN_USER or not ADMIN_PASSWORD:
+        print("set AINEG_TRIAL_ADMIN_USER and AINEG_TRIAL_ADMIN_PASSWORD "
+              "(the admin account, see ADR-013)", file=sys.stderr)
+        return 2
     admin = web()
-    r = await admin.post("/watch/login", data={"token": ADMIN})
+    r = await admin.post("/watch/login", data={"username": ADMIN_USER, "password": ADMIN_PASSWORD})
     record("admin-login", "aineg_watch" in admin.cookies, f"{r.status_code}")
 
     a1, b1, g1 = f"t1-alpha-{TS}", f"t2-beta-{TS}", f"t3-gamma-{TS}"

@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from conftest import ADMIN_TOKEN, agent_token
+from conftest import ADMIN_PASSWORD, ADMIN_TOKEN, ADMIN_USER, agent_token
 from mcp_helpers import client, ok
 
 from ainegmcp import watch
@@ -29,8 +29,12 @@ async def _req(
         return await http.request(method, path, headers=headers, **kw)
 
 
-async def _login(base: str, token: str = ADMIN_TOKEN, **kw: Any) -> httpx2.Response:
-    return await _req(base, "POST", "/watch/login", data={"token": token}, **kw)
+async def _login(
+    base: str, password: str = ADMIN_PASSWORD, username: str = ADMIN_USER, **kw: Any
+) -> httpx2.Response:
+    """Sign in as the admin account (ADR-013)."""
+    data = {"username": username, "password": password}
+    return await _req(base, "POST", "/watch/login", data=data, **kw)
 
 
 async def _session(base: str) -> str:
@@ -41,9 +45,12 @@ async def _session(base: str) -> str:
     return sid
 
 
-async def test_closed_without_admin_token(base_url: str) -> None:
-    for path in ("/watch", "/watch/login", "/watch/static/watch.css"):
-        assert (await _req(base_url, "GET", path)).status_code == 404
+async def test_mounted_without_admin_token_or_admin(base_url: str) -> None:
+    """ADR-013: /watch is open with no AINEG_ADMIN_TOKEN and no admin account."""
+    r = await _req(base_url, "GET", "/watch")
+    assert r.status_code == 303 and r.headers["location"] == "/watch/login"
+    assert (await _req(base_url, "GET", "/watch/login")).status_code == 200
+    assert (await _req(base_url, "GET", "/watch/static/watch.css")).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -67,7 +74,9 @@ async def test_login_page_is_a_post_form_under_csp(admin_url: str) -> None:
     # Not "no-referrer": with it, browsers send `Origin: null` on the page's
     # own form POSTs, and the Origin check refuses every login (bug 2026-12-12).
     assert r.headers["referrer-policy"] == "same-origin"
-    assert 'method="post"' in r.text and 'name="token"' in r.text
+    assert 'method="post"' in r.text
+    assert 'name="username"' in r.text and 'name="password"' in r.text
+    assert 'name="token"' not in r.text and "AINEG_ADMIN_TOKEN" not in r.text  # ADR-013
     assert "set-cookie" not in r.headers
 
 
@@ -77,13 +86,22 @@ async def test_token_in_query_does_not_log_in(admin_url: str) -> None:
     assert ADMIN_TOKEN not in r.text
 
 
-@pytest.mark.parametrize("token", ["", "aineg_test_alice", "x" * 64])
-async def test_wrong_token_is_refused(admin_url: str, token: str) -> None:
+@pytest.mark.parametrize("token", ["", "aineg_test_alice", "x" * 64, ADMIN_TOKEN])
+async def test_token_field_login_is_refused(admin_url: str, token: str) -> None:
+    """ADR-013: the old admin token form is gone; a `token` field is a failed login."""
     await agent_token(admin_url, "alice")  # a real agent token does not open /watch
-    r = await _login(admin_url, token)
+    r = await _req(admin_url, "POST", "/watch/login", data={"token": token})
     assert r.status_code == 401
     assert "set-cookie" not in r.headers
+    assert watch.LOGIN_ERROR in r.text
     assert token == "" or token not in r.text
+
+
+@pytest.mark.parametrize("password", ["", "wrong password!!", ADMIN_TOKEN])
+async def test_wrong_admin_password_is_refused(admin_url: str, password: str) -> None:
+    r = await _login(admin_url, password)
+    assert r.status_code == 401 and "set-cookie" not in r.headers
+    assert password == "" or password not in r.text
 
 
 async def test_login_sets_strict_cookie(admin_url: str) -> None:
@@ -93,7 +111,7 @@ async def test_login_sets_strict_cookie(admin_url: str) -> None:
     parts = {p.strip().split("=")[0].lower() for p in cookie.split(";")}
     assert {"httponly", "secure", "samesite", "path", "max-age"} <= parts
     assert "samesite=strict" in cookie.lower() and "path=/watch" in cookie.lower()
-    assert ADMIN_TOKEN not in cookie
+    assert ADMIN_PASSWORD not in cookie
     sid = r.cookies[COOKIE]
     assert (await _req(admin_url, "GET", "/watch", sid=sid)).status_code == 200
     r = await _req(admin_url, "GET", "/watch/login", sid=sid)
@@ -108,7 +126,7 @@ async def test_cross_site_post_is_refused(admin_url: str) -> None:
 async def test_failed_logins_are_limited(admin_url: str) -> None:
     for _ in range(LOGIN_FAILURES_PER_MIN):
         assert (await _login(admin_url, "x" * 64)).status_code == 401
-    r = await _login(admin_url)  # even the right token waits now
+    r = await _login(admin_url)  # even the right password waits now
     assert r.status_code == 429 and "set-cookie" not in r.headers
 
 
@@ -126,7 +144,7 @@ async def test_logout_ends_session_and_clears_cookie(admin_url: str) -> None:
 def test_session_expires() -> None:
     now = [1000.0]
     s = Sessions(clock=lambda: now[0])
-    sid = s.create()
+    sid = s.create(1)
     assert s.valid(sid) and not s.valid(sid + "x") and not s.valid(None)
     now[0] += SESSION_TTL_S + 1
     assert not s.valid(sid)
@@ -136,11 +154,11 @@ def test_sessions_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(watch, "MAX_SESSIONS", 2)
     now = [0.0]
     s = Sessions(clock=lambda: now[0])
-    first = s.create()
+    first = s.create(1)
     now[0] += 1
-    second = s.create()
+    second = s.create(2)
     now[0] += 1
-    third = s.create()
+    third = s.create(3)
     assert not s.valid(first) and s.valid(second) and s.valid(third)
 
 
@@ -212,7 +230,7 @@ async def test_token_never_reaches_logs(
     server = "\n".join(
         r.getMessage() for r in caplog.records if not r.name.startswith(("httpx", "httpcore"))
     )
-    assert server and ADMIN_TOKEN not in server and sid not in server
+    assert server and ADMIN_PASSWORD not in server and sid not in server
 
 
 async def test_stylesheet_is_public_css(admin_url: str) -> None:
