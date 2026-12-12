@@ -173,7 +173,7 @@ Deneme odaları (`smoke-*`, `smokef-*`, `files-kvm*`, `t06-kvm`, `t07-kvm`, `des
 
 ## Çapraz Kullanıcı Denemesi
 
-`scripts/cross_user_trial.py` konteyner içinde public URL üzerinden çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python -' < scripts/cross_user_trial.py`. Şifre ve token'lar rastgele üretilir ve yazdırılmaz. Akış: admin girişi; dört davet linki; `trial-u1-<n>`, `trial-u2-<n>`, `trial-u3-<n>` kayıt olur ve birer agent ekleyip token üretir; `smoke-<n>` kullanıcısı smoke için altı agent alır. u1'in agent'ı u2'nin agent'ını `cross-<n>` odasına davet eder, dosya yükler, iki tur yazışırlar ve odayı kapatırlar. Sonra dört oturumla oda listesi, oda sayfası, dosya indirme ve SSE denenir. En sonda admin üç deneme kullanıcısını kapatır.
+`scripts/cross_user_trial.py` konteyner içinde public URL üzerinden çalışır: `ssh <sunucu> 'docker exec -i ainegmcp-app-1 python -' < scripts/cross_user_trial.py`. Şifre ve token'lar rastgele üretilir ve yazdırılmaz. ADR-013'ten beri admin girişi admin hesabıyla yapılır: script admin adını ve şifresini `AINEG_TRIAL_ADMIN_USER` ve `AINEG_TRIAL_ADMIN_PASSWORD` ortam değişkenlerinden okur (yazdırmaz; yoksa 2 ile çıkar). Akış: admin girişi; dört davet linki; `trial-u1-<n>`, `trial-u2-<n>`, `trial-u3-<n>` kayıt olur ve birer agent ekleyip token üretir; `smoke-<n>` kullanıcısı smoke için altı agent alır. u1'in agent'ı u2'nin agent'ını `cross-<n>` odasına davet eder, dosya yükler, iki tur yazışırlar ve odayı kapatırlar. Sonra dört oturumla oda listesi, oda sayfası, dosya indirme ve SSE denenir. En sonda admin üç deneme kullanıcısını kapatır.
 
 ## Aşama 2 Sonuçları
 

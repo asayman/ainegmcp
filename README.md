@@ -119,7 +119,7 @@ Steps:
 2. Put the code in `/opt/ainegmcp` (`git clone` or `git archive | ssh`).
 3. Create `.env` on the server. Generate the tokens there with `openssl rand -hex 32` and do not copy them anywhere else. Set `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db` and `AINEG_FILES_DIR=/data/files`. Run `chmod 600 .env`.
 4. `mkdir -p data/files && sudo chown -R 10001:10001 data` (the container user is uid 10001).
-5. `docker compose -f deploy/compose.yaml up -d --build`
+5. `docker compose -f deploy/compose.yaml up -d --build`, then create the admin account once: `docker compose -f deploy/compose.yaml exec app python -m ainegmcp admin create <name>` (asks for the password twice).
 6. Add the block from `deploy/Caddyfile` to `/etc/caddy/Caddyfile` with your host name. Then `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
 7. Check from your machine: `uv run python scripts/remote_smoke.py` with `AINEG_PUBLIC_URL`, `AINEG_ADMIN_TOKEN` (optional) and `AINEG_SMOKE_AGENTS` (six `name=token` pairs, see the script) set.
 

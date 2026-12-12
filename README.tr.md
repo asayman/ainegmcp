@@ -119,7 +119,7 @@ Adımlar:
 2. Kodu `/opt/ainegmcp` altına koy (`git clone` ya da `git archive | ssh`).
 3. `.env` dosyasını sunucuda oluştur. Token'ları orada `openssl rand -hex 32` ile üret, başka yere kopyalama. `AINEG_PUBLIC_URL`, `AINEG_DB_PATH=/data/ainegmcp.db` ve `AINEG_FILES_DIR=/data/files` değerlerini yaz. `chmod 600 .env` çalıştır.
 4. `mkdir -p data/files && sudo chown -R 10001:10001 data` (container kullanıcısı uid 10001).
-5. `docker compose -f deploy/compose.yaml up -d --build`
+5. `docker compose -f deploy/compose.yaml up -d --build`, sonra admin hesabını bir kez aç: `docker compose -f deploy/compose.yaml exec app python -m ainegmcp admin create <ad>` (şifreyi iki kez sorar).
 6. `deploy/Caddyfile` bloğunu kendi host adınla `/etc/caddy/Caddyfile` dosyasına ekle. Sonra `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
 7. Kendi makinende kontrol: `AINEG_PUBLIC_URL`, `AINEG_ADMIN_TOKEN` (isteğe bağlı) ve `AINEG_SMOKE_AGENTS` (altı `ad=token` çifti, script'e bak) tanımlıyken `uv run python scripts/remote_smoke.py`.
 

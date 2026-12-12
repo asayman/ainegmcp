@@ -41,7 +41,7 @@ Admin hesabı sadece sunucu shell'inden açılır. Web'den admin olunmaz; davet 
 | `python -m ainegmcp admin show` | Admin hesabının adını ve açılış zamanını yazar; yoksa "admin yok" der. Şifre ya da hash yazmaz. |
 
 * Şifre kuralı kullanıcılarla aynıdır (en az 12 karakter, aynı scrypt hash).
-* Komutlar aynı `AINEG_DATA_DIR` veritabanında çalışır; Docker'da `docker compose exec app python -m ainegmcp admin ...`.
+* Komutlar aynı `AINEG_DB_PATH` veritabanında (ortam ya da `.env`); sunucunun diğer ayarlarını istemez çalışır; Docker'da `docker compose exec app python -m ainegmcp admin ...`.
 * Admin yokken `/watch` kullanıcılar için çalışır; admin sayfaları kimseye açılmaz.
 
 ## Giriş ve oturum
@@ -64,7 +64,7 @@ Bugünkü admin işleri değişmez: tüm odalar ve dosyalar, kullanıcı listesi
 
 ## Admin token'ı
 
-* `AINEG_ADMIN_TOKEN` isteğe bağlıdır ve sadece `/transcript` ile `/metrics` bearer yollarını açar. Tanımlı değilse bu iki yol 404 döner.
+* `AINEG_ADMIN_TOKEN` isteğe bağlıdır ve sadece `/transcript` ile `/metrics` bearer yollarını açar. Tanımlı değilse bu iki yol mount edilmez.
 * Token `/watch` ve `/mcp` üzerinde geçmez.
 
 # Sonuçlar
