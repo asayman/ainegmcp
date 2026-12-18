@@ -580,7 +580,8 @@ class Watch:
             async with service.db.read() as c:
                 rooms = await db.list_rooms(c)
         async with service.db.read() as c:
-            rows = [await self._row(c, service, r) for r in rooms]
+            summaries = await db.room_summaries(c, [r.name for r in rooms])
+        rows = [self._row(service, r, summaries[r.name]) for r in rooms]
         counts = html.RoomCounts(
             open=sum(r.status == "open" for r in rows),
             closed=sum(r.status == "closed" for r in rows),
@@ -590,11 +591,9 @@ class Watch:
         return _page(html.rooms_page(shown, counts, status, user=user))
 
     @staticmethod
-    async def _row(c: Any, service: Service, r: db.Room) -> html.RoomRow:
-        members = [m.agent for m in await db.list_members(c, r.name)]
-        turns = r.turns_at_purge if r.turns_at_purge is not None else await db.count_turns(c, r.name)
-        last = await db.last_message_at(c, r.name)
-        return Watch._room_row(service, r, members, turns, last)
+    def _row(service: Service, r: db.Room, summary: db.RoomSummary) -> html.RoomRow:
+        turns = r.turns_at_purge if r.turns_at_purge is not None else summary.turns
+        return Watch._room_row(service, r, summary.members, turns, summary.last_message_at)
 
     @staticmethod
     def _room_row(
