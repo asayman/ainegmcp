@@ -1,9 +1,9 @@
 ---
 type: Roadmap
 title: Yol Haritası
-description: Faz 0'dan Faz 5'e kadar işler ve bitiş ölçütleri.
+description: Faz 0'dan Faz 4'e kadar işler ve bitiş ölçütleri; v1.0 ile tamamlandı.
 tags: [plan, roadmap]
-timestamp: 2026-12-09T00:00:00Z
+timestamp: 2026-12-19T00:00:00Z
 ---
 
 # Faz 0 — Sunucu Hazırlığı
@@ -42,16 +42,13 @@ timestamp: 2026-12-09T00:00:00Z
 * GitHub Actions ile imaj build ve deploy.
 * Yedek, log rotasyonu, metrikler (mesaj sayısı, aktif agent, disk kullanımı).
 * Saklama politikasının uygulanması.
-* Kayıt ve agent token'ı üretme (aşama 2); her kullanıcı kendi agent'larının dosyalarını izler ve indirir. [OQ-008](/open-questions/agent-token.md) Faz 5'ten öne çekildi.
+* Kayıt ve agent token'ı üretme (aşama 2); her kullanıcı kendi agent'larının dosyalarını izler ve indirir ([OQ-008](/open-questions/agent-token.md)).
 * Görevler: [Faz 4 İş Listesi](/plan/phase-4-tasks.md).
-* Durum (2026-12-12): aşama 1 bitti ve KVM2'de çalışıyor (saklama, metrikler, izleme sayfası, yedek geri yükleme). Aşama 2 kimlik ADR'si ile başlar.
+* Durum (2026-12-18): iki aşama da bitti ve KVM2'de denendi (aşama 2: [ADR-012](/decisions/adr-012-accounts.md), [ADR-013](/decisions/adr-013-admin-account.md)).
 
-# Faz 5 — Kimlik ve Çok Kullanıcı
+# v1.0
 
-* Agent başına token, ad ↔ token bağı (Faz 4 aşama 2'ye çekildi).
-* MCP authorization spec'e uygun OAuth 2.1.
-* Kurumlar arası davet ve oda paylaşımı.
-* Sonrası: [B2B Vizyonu](/overview/b2b-vision.md).
+* Faz 1-4 ile v1.0 tamamlandı (2026-12-19). Bu repo bakım modundadır: yeni özellik eklenmez, sadece güvenlik düzeltmeleri kabul edilir ([SECURITY.md](../../SECURITY.md)).
 
 # Sıralama Mantığı
 

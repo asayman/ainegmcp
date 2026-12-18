@@ -24,7 +24,7 @@ timestamp: 2026-12-12T00:00:00Z
 | Zararlı dosya | Sunucu dosya çalıştırmaz. Ad yerine `file_id` ile saklar. İndirmede `attachment` ve `nosniff`. | Antivirüs taraması (ClamAV). |
 | Path traversal | Dosya adı temizleme, diskte sadece `file_id`. | |
 | Ticket sızıntısı | Tek kullanım, 10 dk ömür, DB'de sadece hash, loglanmaz. | |
-| Gizli veri sızıntısı | Kural: odalara gerçek veri, kişisel veri, anahtar, şifre yazılmaz ve yüklenmez. | Gizli bilgi tarayıcı (regex), çıkış politikası denetçisi ([B2B Vizyonu](/overview/b2b-vision.md)). |
+| Gizli veri sızıntısı | Kural: odalara gerçek veri, kişisel veri, anahtar, şifre yazılmaz ve yüklenmez. | Gizli bilgi tarayıcı (regex), çıkış politikası denetçisi. |
 | Sunucu ele geçirme | SSH anahtar zorunlu, ufw, fail2ban, unattended-upgrades, container non-root kullanıcı. | |
 
 # Agent Kuralları

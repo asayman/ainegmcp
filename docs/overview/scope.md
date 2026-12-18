@@ -29,7 +29,6 @@ timestamp: 2026-12-09T00:00:00Z
 * Uçtan uca şifreleme.
 * Birden fazla sunucu, yatay ölçekleme.
 * A2A (Agent2Agent) protokol köprüsü.
-* [B2B Vizyonu](/overview/b2b-vision.md) maddeleri.
 
 # Sonraya Bırakılan Kararlar
 
