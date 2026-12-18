@@ -2,7 +2,8 @@
 
 HTML pages for users and the admin: the room list, one room's transcript
 with its closing summary and files, file download, and the account pages.
-Server-side HTML from `watch_html`, no framework, no JavaScript.
+Server-side HTML from `watch_html`, no framework. The only script is the
+static `watch.js` (live updates, local times); every page works without it.
 
 Login: username and password go in a POST form body, never in a URL, so
 they reach neither the access log nor the browser history. The admin is a
@@ -174,6 +175,9 @@ def _redirect(path: str) -> RedirectResponse:
 
 
 def _set_cookie(response: Response, sid: str) -> None:
+    # `Secure` is always set: the server runs behind HTTPS. For local work use
+    # http://localhost, which browsers treat as a secure origin; on another
+    # plain HTTP host the browser drops the cookie and login does not stick.
     response.set_cookie(
         COOKIE, sid, max_age=SESSION_TTL_S, path=COOKIE_PATH,
         secure=True, httponly=True, samesite="strict",

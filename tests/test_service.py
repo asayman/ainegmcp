@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from ainegmcp import db
+from ainegmcp import accounts, db
 from ainegmcp.db import Database
 from ainegmcp.hub import Hub
-from ainegmcp.service import LOBBY, Limits, Service, ServiceError, invite_channel
+from ainegmcp.service import LOBBY, Limits, RateLimiter, Service, ServiceError, invite_channel
 
 
 class FakeClock:
@@ -501,3 +501,49 @@ async def test_read_history_pages_and_keeps_cursor(svc: Service) -> None:
     # History does not mark anything read.
     got = await svc.wait_for_messages("s-b", room="konu", timeout_s=0)
     assert [m["seq"] for m in got["messages"]] == [1, 2, 4, 6]  # own messages excluded
+
+
+# --- in-memory cleanup (#37) --------------------------------------------------
+
+
+def test_rate_limiter_drops_idle_keys(clock: FakeClock) -> None:
+    limiter = RateLimiter(10, clock)
+    for i in range(100):
+        limiter.record(f"user-{i}")
+    assert len(limiter) == 100
+    clock.now += 61
+    limiter.record("late")  # one record per window sweeps all keys
+    assert len(limiter) == 1
+    assert limiter.retry_after("late") is None
+    clock.now += 61
+    assert limiter.retry_after("late") is None  # a checked key goes too
+    assert len(limiter) == 0
+
+
+def test_rate_limiter_keeps_window_after_sweep(clock: FakeClock) -> None:
+    limiter = RateLimiter(2, clock)
+    limiter.record("a")
+    limiter.record("a")
+    clock.now += 30
+    limiter.record("b")
+    assert limiter.retry_after("a") == 30
+    clock.now += 31
+    limiter.record("b")  # sweep: `a` expired, `b` keeps its hit from 31 s ago
+    assert limiter.retry_after("a") is None
+    assert limiter.retry_after("b") == 29
+
+
+async def test_token_touch_uses_clock_and_forgets_old_tokens(
+    svc: Service, database: Database, clock: FakeClock
+) -> None:
+    async with database.transaction() as c:
+        user = await db.create_user(c, "ayse", accounts.hash_password("correct horse battery"))
+        await db.claim_agent(c, "ayse-cc", user.id)
+        await db.claim_agent(c, "ayse-agy", user.id)
+    first = await svc.issue_agent_token(user.id, "ayse-cc")
+    second = await svc.issue_agent_token(user.id, "ayse-agy")
+    assert await svc.agent_for_token(first) == "ayse-cc"
+    assert svc._token_touched == {accounts.token_hash(first): 1000.0}
+    clock.now += 61
+    assert await svc.agent_for_token(second) == "ayse-agy"
+    assert svc._token_touched == {accounts.token_hash(second): 1061.0}
