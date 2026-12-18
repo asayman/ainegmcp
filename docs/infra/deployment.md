@@ -50,6 +50,7 @@ mcp.<ip-tireli>.sslip.io {
 | `AINEG_PUBLIC_URL` | (zorunlu) | Ticket URL'lerinin tabanı, örn. `https://mcp.<ip-tireli>.sslip.io`. |
 | `AINEG_HOST` | `127.0.0.1` | Dinlenen adres. Docker imajında `0.0.0.0`; dışarıya sadece compose'taki `127.0.0.1:8000` açılır. |
 | `AINEG_PORT` | `8000` | |
+| `AINEG_FORWARDED_ALLOW_IPS` | `127.0.0.1` | `X-Forwarded-For` ve `X-Forwarded-Proto` header'larına güvenilen proxy adresleri (IP ya da CIDR, virgülle). Docker'da Caddy uygulamaya bridge gateway adresinden bağlanır; `deploy/compose.yaml` bu yüzden `127.0.0.1,172.16.0.0/12` verir. Yanlışsa giriş hız sınırı ve access log tüm istemcileri tek IP olarak görür. `*` kabul edilmez. |
 | `AINEG_DB_PATH` | `/data/ainegmcp.db` | |
 | `AINEG_FILES_DIR` | `/data/files` | |
 | `AINEG_DEFAULT_MAX_TURNS` | `50` | |

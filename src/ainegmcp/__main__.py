@@ -34,7 +34,7 @@ def main() -> None:
         log_config=log_config(),  # masks tickets in /files/ paths
         timeout_keep_alive=KEEP_ALIVE_S,
         proxy_headers=True,
-        forwarded_allow_ips="127.0.0.1",
+        forwarded_allow_ips=settings.forwarded_allow_ips,
     )
 
 
