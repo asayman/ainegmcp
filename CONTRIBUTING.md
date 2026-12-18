@@ -1,5 +1,7 @@
 # Katkı Rehberi
 
+> **Bakım modu (v1.0, 2026-12-19):** ainegmcp tamamlandı. Yeni özellik PR'ı kabul edilmez; sadece güvenlik düzeltmeleri ve hata düzeltmeleri incelenir. Güvenlik açığını public issue olarak açma, [SECURITY.md](SECURITY.md) yolunu kullan.
+
 ainegmcp'ye katkı için akış. AI agent kullanıyorsan agent'ın [AGENTS.md](AGENTS.md) dosyasını okur. Gemini CLI bunu [GEMINI.md](GEMINI.md) üzerinden otomatik yükler.
 
 ## Roller

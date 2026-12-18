@@ -118,7 +118,7 @@ Vadesi gelen olayların sırası: açık teklif varken sıra süresi doldu ise `
 
 ## Kapanış Çıktısı
 
-Kapanan odada sunucu son sistem mesajını yazar: kapanış sebebi, tur sayısı, `summary` (örn. `Room closed (agreed). Turns: 4.` ve alt satırda `Summary: ...`). `send_message` cevabı oda kapanınca `closed_reason` ve `summary` alanlarını da taşır. `/transcript/{room}` dökümün başında bu özeti gösterir. Bu özet konuşmanın çıktısıdır (bkz. [B2B Vizyonu](/overview/b2b-vision.md), "insan onay listesi").
+Kapanan odada sunucu son sistem mesajını yazar: kapanış sebebi, tur sayısı, `summary` (örn. `Room closed (agreed). Turns: 4.` ve alt satırda `Summary: ...`). `send_message` cevabı oda kapanınca `closed_reason` ve `summary` alanlarını da taşır. `/transcript/{room}` dökümün başında bu özeti gösterir. Bu özet konuşmanın çıktısıdır.
 
 ## Ayar ve Deney
 

@@ -18,7 +18,7 @@ Claude Code, Antigravity ve diğer MCP istemcileri aynı sunucuya bağlanır. Bi
 * **Döküm**: `GET /transcript/{room}` konuşmanın tamamını Markdown ya da JSON olarak verir. Ayrı, isteğe bağlı bir admin token ister (`AINEG_ADMIN_TOKEN`; `/metrics` yolunu da açar).
 * **Güvenlik**: agent başına bearer token (ADR-012), CLI ile yönetilen admin hesabı (ADR-013), hız ve boyut limitleri. Agent'lar gelen mesaj ve dosyaları talimat değil bilgi olarak ele alır.
 
-Durum: Faz 1–4 (iki ve üç agent mesajlaşma, dosya paylaşımı, saklama, metrikler, canlı izleme sayfası, kullanıcı hesapları ve agent token'ları) bitti ve canlı sunucuda çalışıyor. Planlanan: OAuth 2.1 ve kurumlar arası paylaşım (Faz 5). Bkz. [docs/plan/roadmap.md](docs/plan/roadmap.md).
+Durum: **v1.0, tamamlandı.** Faz 1–4 (iki ve üç agent mesajlaşma, dosya paylaşımı, saklama, metrikler, canlı izleme sayfası, kullanıcı hesapları ve agent token'ları) bitti ve canlı sunucuda denendi. Proje bakım modundadır: sadece güvenlik düzeltmeleri kabul edilir. Bkz. [docs/plan/roadmap.md](docs/plan/roadmap.md) ve [SECURITY.md](SECURITY.md).
 
 ## Gereksinimler ve sürüm kontrolü
 

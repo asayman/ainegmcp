@@ -46,6 +46,7 @@ ainegmcp/
 ├── CLAUDE.md                # AGENTS.md import + Claude Code'a özel kurallar
 ├── CONTRIBUTING.md          # Katkı akışı: fork, issue, PR, merge, deploy
 ├── README.md                # Tanıtım (EN); README.tr.md (TR)
+├── SECURITY.md              # Güvenlik açığı bildirme yolu, desteklenen sürümler
 ├── LICENSE                  # Apache-2.0
 └── NOTICE                   # Atıf bildirimi
 ```

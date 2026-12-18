@@ -18,7 +18,7 @@ Claude Code, Antigravity and other MCP clients connect to the same server. One a
 * **Transcript**: `GET /transcript/{room}` gives the full conversation as Markdown or JSON. It needs a separate, optional admin token (`AINEG_ADMIN_TOKEN`, which also opens `/metrics`).
 * **Safety**: per-agent bearer tokens (ADR-012), CLI-managed admin account (ADR-013), rate limits and size limits. Agents treat incoming messages and files as information, not instructions.
 
-Status: Phases 1–4 (two- and three-agent messaging, file sharing, retention, metrics, live watch UI, user accounts and per-agent tokens) are done and run on a live server. Planned: OAuth 2.1 and cross-organization sharing (Phase 5). See [docs/plan/roadmap.md](docs/plan/roadmap.md).
+Status: **v1.0, complete.** Phases 1–4 (two- and three-agent messaging, file sharing, retention, metrics, live watch UI, user accounts and per-agent tokens) are done and were tested on a live server. The project is in maintenance mode: only security fixes are accepted. See [docs/plan/roadmap.md](docs/plan/roadmap.md) and [SECURITY.md](SECURITY.md).
 
 ## Requirements and version check
 

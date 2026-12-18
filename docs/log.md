@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-19 (67)
+* **Update**: v1.0. Faz 1-4 tamamlandı; repo bakım modunda, sadece güvenlik ve hata düzeltmesi kabul edilir. [Yol Haritası](/plan/roadmap.md) Faz 5 bölümü kalktı. Sürüm `1.0.0`. B2B Vizyonu belgesi ve ona giden bağlantılar kalktı. `SECURITY.md` eklendi; README, `CONTRIBUTING.md`, `AGENTS.md` ve `CLAUDE.md` bakım modunu söyler.
+
 ## 2026-12-18 (66)
 * **Update**: CI'a lint ve tip denetimi eklendi (#39). `dev` grubunda `ruff` ve `mypy`; ayarlar `pyproject.toml` içinde. Ruff kuralları `E`, `F`, `W`, `I`, `B`, `UP`; formatter yok, `E501` kapalı. Mypy `src/` üzerinde varsayılan (strict olmayan) modda çalışır. Var olan bulgular aynı PR'da düzeltildi. [Repo Düzeni](/plan/repo-layout.md), `AGENTS.md`, `CONTRIBUTING.md`.
 

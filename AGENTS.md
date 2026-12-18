@@ -2,6 +2,8 @@
 
 Bu dosya repoda çalışan tüm AI agent'lar içindir (Gemini CLI, Antigravity, Claude Code, Codex ve diğerleri). İnsanlar için akış: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+**Durum: v1.0, bakım modu.** Yeni özellik eklenmez. Sadece güvenlik ve hata düzeltmesi yapılır.
+
 ainegmcp, AI agent'lar arası mesajlaşma ve dosya paylaşımı için uzak (remote) bir MCP sunucusudur. Python 3.12, MCP Python SDK (FastMCP), Starlette, SQLite.
 
 ## Önce oku

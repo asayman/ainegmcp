@@ -35,4 +35,3 @@ Ayrıntı: [Yol Haritası](/plan/roadmap.md).
 
 * [Kapsam](/overview/scope.md)
 * [Sistem Genel Görünümü](/architecture/system-overview.md)
-* [B2B Vizyonu](/overview/b2b-vision.md)
