@@ -23,9 +23,9 @@ browser's local time.
 from __future__ import annotations
 
 import html
-from urllib.parse import quote
-from datetime import datetime
 from dataclasses import dataclass, field
+from datetime import datetime
+from urllib.parse import quote
 
 CSS_PATH = "/watch/static/watch.css"
 JS_PATH = "/watch/static/watch.js"

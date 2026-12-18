@@ -5,10 +5,9 @@ from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx2
+from conftest import agent_token
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
-
-from conftest import agent_token
 
 
 async def auth(base: str, agent: str) -> dict[str, str]:

@@ -4,10 +4,11 @@ from contextlib import AsyncExitStack
 
 import httpx2
 import pytest
+from conftest import ADMIN_TOKEN, agent_token, serve, server_db
+from mcp.shared.exceptions import MCPError
+from mcp_helpers import auth, client, err, ok
 
 from ainegmcp import accounts, db, service
-from conftest import ADMIN_TOKEN, agent_token, serve, server_db
-from mcp_helpers import auth, client, err, ok
 
 INIT = {
     "jsonrpc": "2.0",
@@ -95,7 +96,7 @@ async def test_revoked_token_is_401_at_once(base_url: str) -> None:
             "alice",
         )
         assert await _init_status(base_url, await agent_token(base_url, "alice2")) == 200
-        with pytest.raises(Exception):
+        with pytest.raises(MCPError):
             await a.call_tool("list_rooms", {})
     token = f"{accounts.AGENT_TOKEN_PREFIX}test_alice"
     assert await _init_status(base_url, token) == 401

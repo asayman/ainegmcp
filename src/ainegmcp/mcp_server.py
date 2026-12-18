@@ -80,7 +80,8 @@ def render_agent_loop(
     # Goal last: a goal text that contains "{{room}}" is not substituted again.
     for key in ("name", "room", "goal"):
         value = values[key]
-        template = template.replace("{{" + key + "}}", value if key not in missing else f"<{key}>")
+        filled = value if value is not None and key not in missing else f"<{key}>"
+        template = template.replace("{{" + key + "}}", filled)
     return template
 
 

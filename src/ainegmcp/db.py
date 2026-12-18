@@ -251,6 +251,7 @@ class Database:
         async with self.read() as conn:
             cur = await conn.execute("PRAGMA user_version")
             row = await cur.fetchone()
+            assert row is not None  # PRAGMA user_version always returns one row
             return int(row[0])
 
     async def migrate(self) -> int:

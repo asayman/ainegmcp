@@ -4,7 +4,7 @@ import re
 
 import httpx2
 from conftest import server_db
-from test_auth import MCP_HEADERS, INIT
+from test_auth import INIT, MCP_HEADERS
 from test_watch import _req, _session
 from test_watch_accounts import _admin_link, _register, _user_id
 

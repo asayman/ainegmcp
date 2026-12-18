@@ -10,13 +10,12 @@ from typing import Any
 import httpx2
 import pytest
 from conftest import ADMIN_PASSWORD, ADMIN_TOKEN, ADMIN_USER, create_admin, serve
-
-ORIGIN = "http://localhost:8000"  # conftest public_url
 from mcp_helpers import client, ok
 
 from ainegmcp import watch
 from ainegmcp.watch import COOKIE
 
+ORIGIN = "http://localhost:8000"  # conftest public_url
 EVIL = "<script>alert(1)</script>"
 EVENTS = "/watch/rooms/konu/events"
 

@@ -17,7 +17,7 @@ Belge ile kod çelişirse belge kazanır. Çelişkiyi düzeltme; issue aç ya da
 
 * Her komut `uv` ile proje `.venv` içinde çalışır. Global `python`, `pip` kullanma.
 * Kurulum: `uv sync`. `libmagic` gerekir (macOS: `brew install libmagic`, Debian/Ubuntu: `apt install libmagic1`).
-* Test: `uv run pytest -q`. PR açmadan önce tüm testler geçer.
+* Test: `uv run pytest -q`. Lint: `uv run ruff check src tests scripts`. Tip: `uv run mypy`. PR açmadan önce üçü de geçer.
 * Yerel sunucu: `cp .env.example .env`, token'ları `openssl rand -hex 32` ile üret, sonra `uv run python -m ainegmcp`.
 * Veri `./data/` altına yazılır. `data/`, `.env`, `inbox/` git'e girmez.
 

@@ -23,6 +23,8 @@ ainegmcp'ye katkı için akış. AI agent kullanıyorsan agent'ın [AGENTS.md](A
    ```
    uv sync
    uv run pytest -q
+   uv run ruff check src tests scripts
+   uv run mypy
    ```
 4. Yerel sunucu:
    ```
@@ -52,7 +54,7 @@ ainegmcp'ye katkı için akış. AI agent kullanıyorsan agent'ın [AGENTS.md](A
    git checkout -b fix/<konu> upstream/main
    ```
 2. Değişikliği yap. Davranış değişikliği test ile gelir.
-3. `uv run pytest -q` geçsin.
+3. `uv run pytest -q`, `uv run ruff check src tests scripts` ve `uv run mypy` geçsin.
 4. Fork'a push et, `asayman/ainegmcp:main` hedefine PR aç. Şablonu doldur, kapattığı issue'yu yaz (`Closes #15`).
 5. Review yorumlarını aynı dala yeni commit ile düzelt.
 
@@ -69,4 +71,4 @@ Katkıların [Apache-2.0](LICENSE) lisansı altında yayınlanır (lisansın 5. 
 
 ## Merge ve deploy
 
-Repo sahibi PR'ı review eder. CI (`uv run pytest`) yeşil ve onay varsa merge eder. Sunucu güncellemesini merge sonrası repo sahibi yapar. Katkıcının sunucu erişimi yoktur.
+Repo sahibi PR'ı review eder. CI (ruff, mypy, pytest) yeşil ve onay varsa merge eder. Sunucu güncellemesini merge sonrası repo sahibi yapar. Katkıcının sunucu erişimi yoktur.
