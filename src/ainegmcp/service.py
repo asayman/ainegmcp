@@ -32,7 +32,7 @@ from collections.abc import AsyncIterable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from ulid import ULID
 
@@ -83,6 +83,7 @@ MAX_AGENTS_PER_USER = 10  # ADR-012
 # Checked when the username is unknown or disabled, so a failed login costs
 # the same scrypt time either way (no username probing by timing).
 _DUMMY_PASSWORD_HASH = accounts.hash_password(secrets.token_urlsafe(16))
+UPLOAD_FLUSH_BYTES = 1 << 20  # receive_upload writes the body in batches of about 1 MiB
 TOKEN_TOUCH_S = 60  # agent_tokens.last_used_at is written at most this often per token
 NAME_HOLD_S = 120  # a name bound to a session stays taken this long after last_seen
 ONLINE_S = 60  # list_agents reports `online` within this window
@@ -186,6 +187,18 @@ class RateLimiter:
         if not hits:
             del self._hits[key]
         return hits
+
+
+def _write_chunks(out: BinaryIO, hasher: Any, chunks: list[bytes]) -> None:
+    """Hash and write one batch of upload chunks (runs in a worker thread)."""
+    for chunk in chunks:
+        hasher.update(chunk)
+        out.write(chunk)
+
+
+def _unlink_all(paths: list[Path]) -> None:
+    for path in paths:
+        path.unlink(missing_ok=True)
 
 
 def _age_s(timestamp: str) -> float:
@@ -1437,16 +1450,28 @@ class Service:
         try:
             if content_length is not None and content_length != expected:
                 raise _size_mismatch(expected, content_length)
-            tmp = store.new_temp(f.room)
+            # File I/O and hashing run in worker threads, in batches of about
+            # UPLOAD_FLUSH_BYTES, so a large upload does not block the event loop.
+            tmp = await asyncio.to_thread(store.new_temp, f.room)
             hasher = hashlib.sha256()
             total = 0
-            with tmp.open("wb") as out:
+            out = await asyncio.to_thread(tmp.open, "wb")
+            try:
+                batch: list[bytes] = []
+                batch_size = 0
                 async for chunk in body:
                     total += len(chunk)
                     if total > expected:
                         raise _size_mismatch(expected, total)
-                    hasher.update(chunk)
-                    out.write(chunk)
+                    batch.append(chunk)
+                    batch_size += len(chunk)
+                    if batch_size >= UPLOAD_FLUSH_BYTES:
+                        await asyncio.to_thread(_write_chunks, out, hasher, batch)
+                        batch, batch_size = [], 0
+                if batch:
+                    await asyncio.to_thread(_write_chunks, out, hasher, batch)
+            finally:
+                await asyncio.to_thread(out.close)
             if total != expected:
                 raise _size_mismatch(expected, total)
             mime = await asyncio.to_thread(detect_mime_file, tmp)
@@ -1466,7 +1491,8 @@ class Service:
                         closed_reason=room.closed_reason,
                     )
                 await self._check_quota(c, f.room, total, on_disk=True)
-                final = store.commit(tmp, f.room, f.id)
+                final = store.path(f.room, f.id)  # set first: cleanup covers a half-done move
+                await asyncio.to_thread(store.commit, tmp, f.room, f.id)
                 tmp = None
                 f = await db.mark_file_ready(
                     c, f.id, size=total, sha256=hasher.hexdigest(), mime=mime,
@@ -1482,11 +1508,9 @@ class Service:
                     reply_to=ticket.reply_to,
                 )
         except BaseException:
-            if tmp is not None:
-                tmp.unlink(missing_ok=True)
-            if final is not None:
-                final.unlink(missing_ok=True)
-            store.text_path(f.room, f.id).unlink(missing_ok=True)
+            leftovers = [p for p in (tmp, final) if p is not None]
+            leftovers.append(store.text_path(f.room, f.id))
+            await asyncio.to_thread(_unlink_all, leftovers)
             async with self.db.transaction() as c:
                 await db.discard_pending_file(c, f.id)
             raise
