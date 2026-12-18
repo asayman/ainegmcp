@@ -5,6 +5,7 @@ See docs/infra/deployment.md for the list of variables.
 
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -41,6 +42,10 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
+    # Proxies whose X-Forwarded-For / -Proto uvicorn trusts: comma-separated IPs
+    # or CIDR networks. Behind Docker the host proxy connects from the bridge
+    # gateway, not 127.0.0.1 (issue #36; deploy/compose.yaml sets it).
+    forwarded_allow_ips: str = "127.0.0.1"
 
     db_path: Path = Path("/data/ainegmcp.db")
     files_dir: Path = Path("/data/files")
@@ -91,6 +96,21 @@ class Settings(BaseSettings):
         if value is None:
             return None
         return cls._token_strong_enough(value)
+
+    @field_validator("forwarded_allow_ips")
+    @classmethod
+    def _proxy_addresses(cls, value: str) -> str:
+        items = [item.strip() for item in value.split(",") if item.strip()]
+        if not items:
+            raise ValueError("must name at least one IP address or network")
+        for item in items:
+            if item == "*":
+                raise ValueError("'*' trusts every client; name the proxy addresses")
+            try:
+                ipaddress.ip_network(item)
+            except ValueError:
+                raise ValueError(f"{item!r} is not an IP address or network") from None
+        return ",".join(items)
 
     @field_validator("log_level", mode="before")
     @classmethod

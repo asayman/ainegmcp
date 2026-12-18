@@ -6,6 +6,12 @@ services:
     image: ainegmcp:local
     restart: unless-stopped
     env_file: ../.env
+    environment:
+      # Caddy on the host reaches the app from the Docker bridge gateway, not
+      # 127.0.0.1. Trust X-Forwarded-For from Docker's default address pool so
+      # the login limit and the access log see the real client IP (issue #36).
+      # Safe because the port is published on loopback only (see below).
+      AINEG_FORWARDED_ALLOW_IPS: "127.0.0.1,172.16.0.0/12"
     volumes:
       - ../data:/data
     ports:

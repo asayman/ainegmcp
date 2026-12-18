@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-18 (65)
+* **Fix**: Docker'da uygulama, host'taki Caddy'nin isteğini `127.0.0.1` değil bridge gateway adresinden alır. Uvicorn sadece `127.0.0.1`'e güvendiği için `X-Forwarded-For` yok sayılıyordu; `/watch/login` IP sınırı tüm istemciler için tek kovaydı ve access log gerçek IP'yi göstermiyordu (#36). Yeni ayar `AINEG_FORWARDED_ALLOW_IPS` (varsayılan `127.0.0.1`); `deploy/compose.yaml` Docker varsayılan havuzunu (`172.16.0.0/12`) verir. Port sadece loopback'e açık olduğu için bu aralıktan gelen bağlantı host ya da Docker içidir. Caddy gelen `X-Forwarded-For` değerini yok sayıp gerçek istemci adresini yazar. Etki deploy sonrası. [Deploy](/infra/deployment.md).
+
 ## 2026-12-12 (63)
 * **Update**: [İstemci Kurulumu](/infra/client-setup.md): Claude Code için `user` scope (makinede tek agent, her klasörde görünür) ile `local` scope (aynı makinede birden çok agent) ayrımı; `local` kayıt `user` kaydının önüne geçer. Token `read -s` ile girilir. İlk gerçek deneme bu düzenle yapıldı: Claude Code (`user` scope) ve `agy` agent token'larıyla `deneme-1` odasında konuştu ve odayı `agreed` ile kapattı.
 

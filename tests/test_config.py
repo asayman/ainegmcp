@@ -142,3 +142,38 @@ def test_bad_admin_token_fails_without_leaking_it(
         load_settings()
     assert "AINEG_ADMIN_TOKEN" in str(info.value)
     assert admin not in str(info.value)
+
+
+def test_forwarded_allow_ips_default_and_cidr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    assert load_settings().forwarded_allow_ips == "127.0.0.1"
+    monkeypatch.setenv("AINEG_FORWARDED_ALLOW_IPS", " 127.0.0.1 , 172.16.0.0/12 ")
+    assert load_settings().forwarded_allow_ips == "127.0.0.1,172.16.0.0/12"
+
+
+@pytest.mark.parametrize("value", ["*", "", "proxy.local", "127.0.0.1,10.0.0.0/33"])
+def test_forwarded_allow_ips_rejects_bad_values(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_FORWARDED_ALLOW_IPS", value)
+    with pytest.raises(ConfigError) as exc:
+        load_settings()
+    assert "AINEG_FORWARDED_ALLOW_IPS" in str(exc.value)
+
+
+def test_main_passes_forwarded_allow_ips(monkeypatch: pytest.MonkeyPatch) -> None:
+    import uvicorn
+
+    from ainegmcp import __main__ as entry
+
+    monkeypatch.setenv("AINEG_PUBLIC_URL", URL)
+    monkeypatch.setenv("AINEG_FORWARDED_ALLOW_IPS", "172.16.0.0/12")
+    monkeypatch.setenv("AINEG_DB_PATH", "test.db")
+    monkeypatch.setenv("AINEG_FILES_DIR", "files")
+    monkeypatch.setattr("sys.argv", ["ainegmcp"])
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(kw))
+    entry.main()
+    assert seen["forwarded_allow_ips"] == "172.16.0.0/12"
+    assert seen["proxy_headers"] is True
