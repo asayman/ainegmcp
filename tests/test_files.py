@@ -3,12 +3,15 @@
 import asyncio
 import contextlib
 import hashlib
+import math
 import struct
+import threading
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -19,6 +22,7 @@ from mcp_helpers import ok as _ok
 from ulid import ULID
 
 from ainegmcp import db
+from ainegmcp import service as service_module
 from ainegmcp.db import Database
 from ainegmcp.files import FileStore, check_filename
 from ainegmcp.hub import Hub
@@ -1085,3 +1089,45 @@ async def test_sweeper_runs_cleanup_hourly(tmp_path: Path) -> None:
         with contextlib.suppress(asyncio.CancelledError):
             await task
         await d.close()
+
+
+async def test_upload_file_io_runs_off_the_event_loop(
+    small: Service, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#40: writes, hashing and the final move run in worker threads, in batches."""
+    loop_thread = threading.get_ident()
+    threads: list[tuple[str, int]] = []
+    write_chunks = service_module._write_chunks
+
+    def spy_write(out: Any, hasher: Any, chunks: list[bytes]) -> None:
+        threads.append(("write", threading.get_ident()))
+        write_chunks(out, hasher, chunks)
+
+    commit = FileStore.commit
+
+    def spy_commit(self: FileStore, tmp: Path, room: str, file_id: str) -> Path:
+        threads.append(("commit", threading.get_ident()))
+        return commit(self, tmp, room, file_id)
+
+    monkeypatch.setattr(service_module, "_write_chunks", spy_write)
+    monkeypatch.setattr(service_module, "UPLOAD_FLUSH_BYTES", 10)
+    monkeypatch.setattr(FileStore, "commit", spy_commit)
+    data = bytes(range(256)) * 3
+    req = await small.request_upload("s-a", "konu", "big.bin", len(data))
+    chunks = [data[i : i + 7] for i in range(0, len(data), 7)]
+    out = await small.receive_upload(_token(req), _body(*chunks), len(data))
+
+    assert out["sha256"] == hashlib.sha256(data).hexdigest()
+    assert (tmp_path / "files" / "konu" / str(out["file_id"])).read_bytes() == data
+    writes = [t for kind, t in threads if kind == "write"]
+    assert len(writes) == math.ceil(len(chunks) / 2)  # 7-byte chunks, 10-byte batches
+    assert [kind for kind, _ in threads].count("commit") == 1
+    assert all(t != loop_thread for _, t in threads)
+
+
+async def test_failed_upload_leaves_no_files(small: Service, tmp_path: Path) -> None:
+    req = await small.request_upload("s-a", "konu", "short.bin", 10)
+    with pytest.raises(ServiceError) as exc:
+        await small.receive_upload(_token(req), _body(b"12345"), None)
+    assert exc.value.code == "SIZE_MISMATCH"
+    assert list((tmp_path / "files" / "konu").iterdir()) == []
