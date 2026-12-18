@@ -693,6 +693,48 @@ async def last_message_at(conn: Conn, room: str) -> str | None:
     return row[0] if row else None
 
 
+@dataclass(frozen=True)
+class RoomSummary:
+    members: list[str]
+    turns: int  # agent text messages, as count_turns
+    last_message_at: str | None
+
+
+async def room_summaries(conn: Conn, rooms: Iterable[str]) -> dict[str, RoomSummary]:
+    """Members, turns and last message time of many rooms in three queries.
+
+    The room list page uses this instead of three queries per room (#40).
+    Every room asked for is in the result, also when it has no rows.
+    """
+    names = json.dumps(list(rooms))
+    wanted = "room IN (SELECT value FROM json_each(?))"
+    members: dict[str, list[str]] = {}
+    for r in await _all(
+        conn, f"SELECT room, agent FROM members WHERE {wanted} ORDER BY room, position, agent",
+        (names,),
+    ):
+        members.setdefault(r[0], []).append(r[1])
+    turns = {
+        r[0]: int(r[1])
+        for r in await _all(
+            conn,
+            f"SELECT room, count(*) FROM messages WHERE {wanted} AND kind = 'text' GROUP BY room",
+            (names,),
+        )
+    }
+    last = {
+        r[0]: r[1]
+        for r in await _all(
+            conn, f"SELECT room, max(created_at) FROM messages WHERE {wanted} GROUP BY room",
+            (names,),
+        )
+    }
+    return {
+        name: RoomSummary(members.get(name, []), turns.get(name, 0), last.get(name))
+        for name in json.loads(names)
+    }
+
+
 async def last_activity_at(conn: Conn, room: str) -> str | None:
     """Time of the last agent message (text or file). System messages do not count."""
     row = await _one(
@@ -1170,6 +1212,26 @@ async def assign_agent_owner(conn: Conn, name: str, user_id: int) -> Agent | Non
 async def list_owned_agents(conn: Conn, user_id: int) -> list[Agent]:
     rows = await _all(conn, "SELECT * FROM agents WHERE owner_id = ? ORDER BY name", (user_id,))
     return [_agent(r) for r in rows]
+
+
+async def owned_agent_counts(conn: Conn) -> dict[int, int]:
+    """Number of agent names per owner id. Users without names are absent."""
+    rows = await _all(
+        conn,
+        "SELECT owner_id, count(*) FROM agents WHERE owner_id IS NOT NULL GROUP BY owner_id",
+    )
+    return {int(r[0]): int(r[1]) for r in rows}
+
+
+async def live_tokens_of_owner(conn: Conn, user_id: int) -> dict[str, AgentToken]:
+    """Live tokens of the user's agent names, by agent name, in one query."""
+    rows = await _all(
+        conn,
+        "SELECT t.* FROM agent_tokens t JOIN agents a ON a.name = t.agent_name "
+        "WHERE a.owner_id = ? AND t.revoked_at IS NULL",
+        (user_id,),
+    )
+    return {r["agent_name"]: _agent_token(r) for r in rows}
 
 
 async def list_unowned_agents(conn: Conn) -> list[Agent]:

@@ -337,3 +337,51 @@ async def test_message_keeps_addressee(database: Database) -> None:
             await db.append_message(c, "r1", sender="alice", text="x", to_agent="nobody")
     async with database.read() as c:
         assert (await db.get_message(c, "r1", sent.seq)).to_agent == "bob"
+
+
+# --- batched list queries (#40) -------------------------------------------------
+
+
+async def test_room_summaries_match_per_room_queries(database: Database) -> None:
+    await _seed(database)
+    async with database.transaction() as c:
+        await db.upsert_agent(c, "carol")
+        await db.create_room(
+            c, "r2", kind="conversation", turn_policy="free", created_by="bob",
+        )
+        await db.add_member(c, "r2", "carol")
+        await db.add_member(c, "r2", "bob")
+        await db.create_room(
+            c, "empty", kind="conversation", turn_policy="free", created_by="bob",
+        )
+        await db.append_message(c, "r1", sender="alice", text="a")
+        await db.append_message(c, "r1", sender="bob", text="b")
+        await db.append_message(c, "r1", sender=db.SYSTEM_AGENT, kind="system", text="s")
+        await db.append_message(c, "r2", sender="carol", text="c")
+    names = ["r1", "r2", "empty", "missing"]
+    async with database.read() as c:
+        got = await db.room_summaries(c, names)
+        for name in names:
+            members = [m.agent for m in await db.list_members(c, name)]
+            assert got[name] == db.RoomSummary(
+                members, await db.count_turns(c, name), await db.last_message_at(c, name)
+            ), name
+        assert got["r1"].turns == 2 and got["r2"].members == ["carol", "bob"]
+        assert await db.room_summaries(c, []) == {}
+
+
+async def test_owner_queries(database: Database) -> None:
+    async with database.transaction() as c:
+        ayse = await db.create_user(c, "ayse", "hash")
+        mert = await db.create_user(c, "mert", "hash")
+        for name, owner in (("a1", ayse), ("a2", ayse), ("m1", mert)):
+            await db.claim_agent(c, name, owner.id)
+        await db.upsert_agent(c, "free")
+        await db.issue_agent_token(c, "h-a1-old", "a1")
+        await db.issue_agent_token(c, "h-a1", "a1")  # revokes the old one
+        await db.issue_agent_token(c, "h-m1", "m1")
+    async with database.read() as c:
+        assert await db.owned_agent_counts(c) == {ayse.id: 2, mert.id: 1}
+        tokens = await db.live_tokens_of_owner(c, ayse.id)
+        assert list(tokens) == ["a1"] and tokens["a1"].token_hash == "h-a1"
+        assert tokens["a1"] == await db.live_agent_token(c, "a1")

@@ -726,7 +726,8 @@ class Service:
         """Every user with the number of agent names they own."""
         async with self.db.read() as c:
             users = await db.list_users(c)
-            return [(u, len(await db.list_owned_agents(c, u.id))) for u in users]
+            counts = await db.owned_agent_counts(c)
+        return [(u, counts.get(u.id, 0)) for u in users]
 
     # --- agent names and tokens (ADR-012) ----------------------------------
 
@@ -734,7 +735,8 @@ class Service:
         """The user's agent names, each with its live token (None if it has none)."""
         async with self.db.read() as c:
             agents = await db.list_owned_agents(c, user_id)
-            return [(a, await db.live_agent_token(c, a.name)) for a in agents]
+            tokens = await db.live_tokens_of_owner(c, user_id)
+        return [(a, tokens.get(a.name)) for a in agents]
 
     async def _open_user(self, c: db.Conn, user_id: int) -> db.User:
         user = await db.get_user(c, user_id)

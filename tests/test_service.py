@@ -547,3 +547,36 @@ async def test_token_touch_uses_clock_and_forgets_old_tokens(
     clock.now += 61
     assert await svc.agent_for_token(second) == "ayse-agy"
     assert svc._token_touched == {accounts.token_hash(second): 1061.0}
+
+
+async def test_account_lists_use_fixed_query_count(
+    svc: Service, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#40: user_rows and agent_rows do not run one query per row."""
+    async with database.transaction() as c:
+        users = [await db.create_user(c, f"user{i}", "hash") for i in range(5)]
+        for i in range(8):
+            await db.claim_agent(c, f"agent{i}", users[0].id)
+            await db.issue_agent_token(c, f"h{i}", f"agent{i}")
+    calls = 0
+    real_all, real_one = db._all, db._one
+
+    async def count_all(*args: object, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        return await real_all(*args, **kwargs)  # type: ignore[arg-type]
+
+    async def count_one(*args: object, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        return await real_one(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(db, "_all", count_all)
+    monkeypatch.setattr(db, "_one", count_one)
+    rows = await svc.user_rows()
+    assert calls == 2
+    assert dict((u.username, n) for u, n in rows)["user0"] == 8
+    calls = 0
+    agents = await svc.agent_rows(users[0].id)
+    assert calls == 2
+    assert all(t is not None and t.agent_name == a.name for a, t in agents)
