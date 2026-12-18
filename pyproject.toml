@@ -18,8 +18,10 @@ ainegmcp = "ainegmcp.__main__:main"
 
 [dependency-groups]
 dev = [
+    "mypy>=2.5.0",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "ruff>=0.17.8",
 ]
 
 [build-system]
@@ -33,3 +35,16 @@ packages = ["src/ainegmcp"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# No formatter is adopted yet; long lines are left to review.
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]

@@ -33,7 +33,6 @@ from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
 
-
 def _need(key: str) -> str:
     value = os.environ.get(key, "").strip()
     if not value:

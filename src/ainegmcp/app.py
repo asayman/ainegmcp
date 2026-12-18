@@ -54,10 +54,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ainegmcp import transcript
 from ainegmcp.config import Settings
 from ainegmcp.db import Database
+from ainegmcp.errors import ServiceError
 from ainegmcp.files import FileStore
 from ainegmcp.hub import Hub
 from ainegmcp.mcp_server import build_mcp
-from ainegmcp.errors import ServiceError
 from ainegmcp.service import Limits, Service
 from ainegmcp.watch import Watch
 

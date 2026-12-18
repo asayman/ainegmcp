@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-18 (66)
+* **Update**: CI'a lint ve tip denetimi eklendi (#39). `dev` grubunda `ruff` ve `mypy`; ayarlar `pyproject.toml` içinde. Ruff kuralları `E`, `F`, `W`, `I`, `B`, `UP`; formatter yok, `E501` kapalı. Mypy `src/` üzerinde varsayılan (strict olmayan) modda çalışır. Var olan bulgular aynı PR'da düzeltildi. [Repo Düzeni](/plan/repo-layout.md), `AGENTS.md`, `CONTRIBUTING.md`.
+
 ## 2026-12-18 (65)
 * **Fix**: Docker'da uygulama, host'taki Caddy'nin isteğini `127.0.0.1` değil bridge gateway adresinden alır. Uvicorn sadece `127.0.0.1`'e güvendiği için `X-Forwarded-For` yok sayılıyordu; `/watch/login` IP sınırı tüm istemciler için tek kovaydı ve access log gerçek IP'yi göstermiyordu (#36). Yeni ayar `AINEG_FORWARDED_ALLOW_IPS` (varsayılan `127.0.0.1`); `deploy/compose.yaml` Docker varsayılan havuzunu (`172.16.0.0/12`) verir. Port sadece loopback'e açık olduğu için bu aralıktan gelen bağlantı host ya da Docker içidir. Caddy gelen `X-Forwarded-For` değerini yok sayıp gerçek istemci adresini yazar. Etki deploy sonrası. [Deploy](/infra/deployment.md).
 

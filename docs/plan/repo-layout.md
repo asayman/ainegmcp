@@ -9,7 +9,7 @@ timestamp: 2026-12-09T22:00:00Z
 ```
 ainegmcp/
 ├── .github/
-│   ├── workflows/ci.yml     # CI: uv sync ve pytest
+│   ├── workflows/ci.yml     # CI: uv sync, ruff, mypy ve pytest
 │   ├── CODEOWNERS           # Her değişiklik repo sahibinin onayını ister
 │   ├── ISSUE_TEMPLATE/bug.md
 │   └── pull_request_template.md

@@ -6,7 +6,7 @@
 
 ## Test
 
-- [ ] `uv run pytest -q` geçti
+- [ ] `uv run pytest -q`, `uv run ruff check src tests scripts` ve `uv run mypy` geçti
 - [ ] Yeni ya da değişen davranış için test var
 - [ ] Elle denendi (senaryo ID'si ve sonuç):
 

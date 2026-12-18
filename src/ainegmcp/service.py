@@ -435,10 +435,10 @@ class Service:
                 soon = db.stamp(now - timedelta(days=ttl) + RETENTION_WARNING)
                 for f in await db.files_to_warn(c, soon, cutoff):
                     warned.setdefault(f.room, []).append(f)
-                for room, files in warned.items():
+                for room_name, files in warned.items():
                     names = ", ".join(f"{f.name} (v{f.version})" for f in files)
                     await db.append_message(
-                        c, room, sender=db.SYSTEM_AGENT, kind="system",
+                        c, room_name, sender=db.SYSTEM_AGENT, kind="system",
                         text=(
                             f"Retention: these files are deleted from the server in about "
                             f"24 hours ({ttl} days after upload): {names}. "
