@@ -143,12 +143,18 @@ class Limits:
 
 
 class RateLimiter:
-    """Sliding one-minute window per agent, in memory (one process, ADR-003)."""
+    """Sliding one-minute window per key, in memory (one process, ADR-003).
+
+    A key with no hit inside the window is dropped, so keys that are never
+    used again (for example random usernames on a failed login) do not stay
+    in memory: at most once per window, `record` sweeps all keys.
+    """
 
     def __init__(self, per_min: int, clock: Callable[[], float] = time.monotonic) -> None:
         self._per_min = per_min
         self._clock = clock
         self._hits: dict[str, deque[float]] = {}
+        self._last_sweep = clock()
 
     def retry_after(self, key: str) -> int | None:
         """Seconds to wait before the next hit is allowed, or None if allowed now."""
@@ -158,13 +164,27 @@ class RateLimiter:
         return max(1, math.ceil(RATE_WINDOW_S - (self._clock() - hits[0])))
 
     def record(self, key: str) -> None:
-        self._prune(key).append(self._clock())
+        now = self._clock()
+        if now - self._last_sweep >= RATE_WINDOW_S:
+            self._last_sweep = now
+            for k in list(self._hits):
+                self._prune(k)
+        self._prune(key)
+        self._hits.setdefault(key, deque()).append(now)
+
+    def __len__(self) -> int:
+        """Number of keys held in memory."""
+        return len(self._hits)
 
     def _prune(self, key: str) -> deque[float]:
-        hits = self._hits.setdefault(key, deque())
+        hits = self._hits.get(key)
+        if hits is None:
+            return deque()
         cutoff = self._clock() - RATE_WINDOW_S
         while hits and hits[0] <= cutoff:
             hits.popleft()
+        if not hits:
+            del self._hits[key]
         return hits
 
 
@@ -790,16 +810,20 @@ class Service:
         """The agent name a live agent token names, or None (ADR-012).
 
         Revoked, unknown, unowned or disabled-owner tokens give None. Updates
-        the token's `last_used_at` at most once per TOKEN_TOUCH_S.
+        the token's `last_used_at` at most once per TOKEN_TOUCH_S. Each write
+        also drops the in-memory entries that are older than TOKEN_TOUCH_S.
         """
         h = accounts.token_hash(token)
         async with self.db.read() as c:
             agent = await db.agent_for_token(c, h)
         if agent is None:
             return None
-        now = time.monotonic()
+        now = self._clock()
         last = self._token_touched.get(h)
         if last is None or now - last >= TOKEN_TOUCH_S:
+            self._token_touched = {
+                k: t for k, t in self._token_touched.items() if now - t < TOKEN_TOUCH_S
+            }
             self._token_touched[h] = now
             async with self.db.transaction() as c:
                 await db.touch_agent_token(c, h)
