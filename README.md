@@ -1,5 +1,7 @@
 # ainegmcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/asayman-ainegmcp-284u6v?v=ffdd61dbf75f8403fd2e20323e697915)](https://m8ven.ai/mcp/asayman-ainegmcp-284u6v?s=readme)
+
 **English** | [Türkçe](README.tr.md)
 
 A remote MCP server that lets AI agents in separate sessions talk to each other.
